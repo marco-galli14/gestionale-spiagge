@@ -79,6 +79,7 @@ public class ContabilitaStatisticheView extends BaseView {
         StackPane containerTabella = new StackPane();
 
         TableView<Pair<Prenotazione, Integer>> tblPrenotazioni = new TableView<>();
+        tblPrenotazioni.setPrefHeight(stage.getScene().getHeight()/2.1);
         tblPrenotazioni.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         TableColumn<Pair<Prenotazione, Integer>, Integer> colCodP = new TableColumn<>("Cod. Pren.");
         colCodP.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue().key().getCodPrenotazione()));
@@ -92,6 +93,7 @@ public class ContabilitaStatisticheView extends BaseView {
         tblPrenotazioni.setItems(FXCollections.observableArrayList(nonSaldatePren));
 
         TableView<StoricoNoleggio> tblNoleggi = new TableView<>();
+        tblNoleggi.setPrefHeight(stage.getScene().getHeight()/2.1);
         tblNoleggi.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         TableColumn<StoricoNoleggio, Integer> colCodN = new TableColumn<>("Cod. Noleggio");
         colCodN.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue().codNoleggio()));

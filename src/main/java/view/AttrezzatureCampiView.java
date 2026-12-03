@@ -8,6 +8,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import common.StoricoNoleggio;
+import common.StoricoPrenotazioneCampo;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -32,6 +33,7 @@ public class AttrezzatureCampiView extends BaseView {
     private OnCreaNoleggioListener onCreaNoleggioAction;
     private Consumer<Integer> onEliminaNoleggioAction;
     private OnCreaPrenotazioneCampoListener onCreaPrenotazioneCampoAction;
+    private Supplier<List<StoricoPrenotazioneCampo>> onRichiediStoricoPrenotazioniCampo;
     private Consumer<Integer> onEliminaPrenotazioneCampoAction;
 
     public AttrezzatureCampiView(Stage stage, Runnable onTornaAllaMappa) {
@@ -44,6 +46,9 @@ public class AttrezzatureCampiView extends BaseView {
     public void setOnEliminaNoleggioAction(Consumer<Integer> l) { this.onEliminaNoleggioAction = l; }
     public void setOnCreaPrenotazioneCampoAction(OnCreaPrenotazioneCampoListener l) { this.onCreaPrenotazioneCampoAction = l; }
     public void setOnEliminaPrenotazioneCampoAction(Consumer<Integer> l) { this.onEliminaPrenotazioneCampoAction = l; }
+    public void setOnRichiediStoricoPrenotazioniCampo(Supplier<List<StoricoPrenotazioneCampo>> l) {
+        this.onRichiediStoricoPrenotazioniCampo = l;
+    }
 
     public void impostaTabellaNoleggi(List<StoricoNoleggio> storico) {
         this.listaStoricoNoleggiAttuali = storico;
@@ -76,13 +81,21 @@ public class AttrezzatureCampiView extends BaseView {
         titolo.setFont(new Font("System Bold", 28));
 
         Button btnInserisci = creaPulsanteSezione("Inserisci Prenotazione Campo", 50);
+        Button btnStorico = creaPulsanteSezione("Storico Prenotazioni Campi", 50);
         Button btnElimina = creaPulsanteSezione("Elimina Prenotazione Campo", 50);
         Button btnIndietro = creaPulsanteIndietro("⬅ Torna alla Mappa", onTornaAllaMappa);
+        
 
         btnInserisci.setOnAction(e -> mostraFormAggiungiPrenotazioneCampo());
         btnElimina.setOnAction(e -> mostraFormEliminaPrenotazioneCampo());
+        btnStorico.setOnAction(e -> {
+            List<StoricoPrenotazioneCampo> storico = onRichiediStoricoPrenotazioniCampo != null
+                    ? onRichiediStoricoPrenotazioniCampo.get()
+                    : List.of();
+            mostraStoricoPrenotazioniCampo(storico);
+        });
 
-        layout.getChildren().addAll(titolo, btnInserisci, btnElimina, btnIndietro);
+        layout.getChildren().addAll(titolo, btnInserisci, btnStorico, btnElimina, btnIndietro);
         this.scenaMenuCampi = new Scene(layout, stage.getScene().getWidth(), stage.getScene().getHeight());
         stage.setScene(scenaMenuCampi);
     }
@@ -246,7 +259,7 @@ public class AttrezzatureCampiView extends BaseView {
                 };
                 if (onCreaPrenotazioneCampoAction != null) {
                     onCreaPrenotazioneCampoAction.onCrea(datePicker.getValue(), LocalTime.parse(txtOraInizio.getText()),
-                            LocalTime.parse(txtOraFine.getText()), codCampoDb, txtCf.getText(), Integer.getInteger(txtCodDip.getText()));
+                            LocalTime.parse(txtOraFine.getText()), codCampoDb, txtCf.getText(), Integer.parseInt(txtCodDip.getText().trim()));
                     onTornaAllaMappa.run();
                 }
             } catch (Exception ex) {
@@ -288,4 +301,49 @@ public class AttrezzatureCampiView extends BaseView {
         layout.getChildren().addAll(new Label("Codice Numerico Prenotazione Campo:"), txtCod, boxAzioni);
         stage.setScene(new Scene(layout, stage.getScene().getWidth(), stage.getScene().getHeight()));
     }
+
+    @SuppressWarnings("unchecked")
+    private void mostraStoricoPrenotazioniCampo(List<StoricoPrenotazioneCampo> storico) {
+        TableView<StoricoPrenotazioneCampo> table = new TableView<>();
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+
+        TableColumn<StoricoPrenotazioneCampo, String> colCf = new TableColumn<>("CF");
+        colCf.setCellValueFactory(cellData -> new SimpleStringProperty(cellData.getValue().cf()));
+
+        TableColumn<StoricoPrenotazioneCampo, String> colNome = new TableColumn<>("Nome");
+        colNome.setCellValueFactory(cellData -> new SimpleStringProperty(cellData.getValue().nome()));
+
+        TableColumn<StoricoPrenotazioneCampo, String> colCognome = new TableColumn<>("Cognome");
+        colCognome.setCellValueFactory(cellData -> new SimpleStringProperty(cellData.getValue().cognome()));
+
+        TableColumn<StoricoPrenotazioneCampo, Integer> colCod = new TableColumn<>("Cod. Pren.");
+        colCod.setCellValueFactory(cellData -> new SimpleObjectProperty<>(cellData.getValue().codPrenotazioneCampo()));
+
+        TableColumn<StoricoPrenotazioneCampo, LocalDate> colData = new TableColumn<>("Data");
+        colData.setCellValueFactory(cellData -> new SimpleObjectProperty<>(cellData.getValue().dataPrenotazione()));
+
+        TableColumn<StoricoPrenotazioneCampo, LocalTime> colOraInizio = new TableColumn<>("Ora Inizio");
+        colOraInizio.setCellValueFactory(cellData -> new SimpleObjectProperty<>(cellData.getValue().oraInizio()));
+
+        TableColumn<StoricoPrenotazioneCampo, LocalTime> colOraFine = new TableColumn<>("Ora Fine");
+        colOraFine.setCellValueFactory(cellData -> new SimpleObjectProperty<>(cellData.getValue().oraFine()));
+
+        TableColumn<StoricoPrenotazioneCampo, String> colCampo = new TableColumn<>("Campo");
+        colCampo.setCellValueFactory(cellData -> new SimpleStringProperty(cellData.getValue().nomeCampo()));
+
+        table.getColumns().addAll(colCf, colNome, colCognome, colCod, colData, colOraInizio, colOraFine, colCampo);
+        List<StoricoPrenotazioneCampo> listaPulita = storico != null
+                ? storico.stream().filter(p -> p != null).toList()
+                : List.of();
+        table.setItems(FXCollections.observableArrayList(listaPulita));
+
+        Button btnIndietro = new Button("Indietro");
+        btnIndietro.setOnAction(e -> stage.setScene(scenaMenuCampi));
+
+        VBox layout = new VBox(15, new Label("STORICO PRENOTAZIONI CAMPI"), table, btnIndietro);
+        layout.setAlignment(Pos.CENTER);
+        layout.setPadding(new Insets(20));
+        stage.setScene(new Scene(layout, stage.getScene().getWidth(), stage.getScene().getHeight()));
+    }
+
 }

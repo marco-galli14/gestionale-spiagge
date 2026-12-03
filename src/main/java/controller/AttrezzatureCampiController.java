@@ -49,5 +49,8 @@ public class AttrezzatureCampiController {
             view.mostraMessaggioEsito(ok, "Prenotazione campo eliminata.", "Errore durante l'eliminazione.");
             onAggiornaMappa.run();
         });
+
+        view.setOnRichiediStoricoPrenotazioniCampo(campoDao::getStoricoPrenotazioneCampo);
+
     }
 }
