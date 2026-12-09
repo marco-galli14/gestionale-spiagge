@@ -3,7 +3,9 @@ package view;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -16,8 +18,21 @@ import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Spinner;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputDialog;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
@@ -25,6 +40,11 @@ import model.Allestimento;
 import model.Cliente;
 import model.PrenotazioneGiornaliera;
 import view.MainView.*;
+import view.MainView.OnCreaPrenotazioneListener;
+import view.MainView.OnModificaAllestimentoGiornalieroListener;
+import view.MainView.OnModificaOmbrelloneListener;
+import view.MainView.OnRichiediAllestimentiGiornoListener;
+import view.MainView.OnSalvaClienteListener;
 
 public class OmbrelloniView extends BaseView {
 
@@ -134,7 +154,7 @@ public class OmbrelloniView extends BaseView {
 
         Button btnScegliOmb = new Button("🏖️ Scegli Ombrelloni");
         btnScegliOmb.setStyle("-fx-background-color: #34495e; -fx-text-fill: white; -fx-font-weight: bold;");
-        btnScegliOmb.setOnAction(e -> mostraMiniMappaDisponibili(dpInizio.getValue(), dpFine.getValue(), txtOmbrelloni));
+        btnScegliOmb.setOnAction(e -> mostraMiniMappaDisponibili(dpInizio.getValue(), dpFine.getValue(), txtOmbrelloni, true));
         HBox boxOmb = new HBox(8, txtOmbrelloni, btnScegliOmb);
         boxOmb.setAlignment(Pos.CENTER_LEFT);
 
@@ -177,7 +197,7 @@ public class OmbrelloniView extends BaseView {
         stage.setScene(new Scene(layout, stage.getScene().getWidth(), stage.getScene().getHeight()));
     }
 
-    private void mostraMiniMappaDisponibili(LocalDate dataInizio, LocalDate dataFine, TextField targetField) {
+    private void mostraMiniMappaDisponibili(LocalDate dataInizio, LocalDate dataFine, TextField targetField, boolean selezioneMultipla) {
         if (dataInizio == null || dataFine == null || dataInizio.isAfter(dataFine)) {
             mostraMessaggioEsito(false, "", "Seleziona prima un intervallo di date valido.");
             return;
@@ -188,26 +208,37 @@ public class OmbrelloniView extends BaseView {
 
         Stage popup = new Stage();
         popup.initModality(Modality.APPLICATION_MODAL);
-        popup.setTitle("Seleziona Ombrelloni Disponibili");
+        popup.setTitle(selezioneMultipla ? "Seleziona Ombrelloni Disponibili" : "Seleziona Nuovo Ombrellone Disponibile");
 
         GridPane gridMiniMappa = new GridPane();
         gridMiniMappa.setAlignment(Pos.CENTER); gridMiniMappa.setHgap(5); gridMiniMappa.setVgap(5); gridMiniMappa.setPadding(new Insets(15));
 
         List<Integer> ombrelloniSelezionati = new ArrayList<>();
+        Map<Integer, Button> bottoniDisponibili = new HashMap<>();
         int r = 0, c = 0;
         for (int i = 1; i <= 100; i++) {
             Button btn = new Button(String.valueOf(i));
             btn.setPrefSize(45, 35);
-            final int numOmb = i;
+            final int numeroOmbrellone = i;
 
-            if (ombrelloniLiberi.contains(numOmb)) {
+            if (ombrelloniLiberi.contains(numeroOmbrellone)) {
+                bottoniDisponibili.put(numeroOmbrellone, btn);
                 btn.setStyle("-fx-background-color: #2ecc71; -fx-text-fill: white; -fx-font-weight: bold;");
                 btn.setOnAction(e -> {
-                    if (ombrelloniSelezionati.contains(numOmb)) {
-                        ombrelloniSelezionati.remove(Integer.valueOf(numOmb));
+                    if (ombrelloniSelezionati.contains(numeroOmbrellone)) {
+                        ombrelloniSelezionati.remove(Integer.valueOf(numeroOmbrellone));
                         btn.setStyle("-fx-background-color: #2ecc71; -fx-text-fill: white; -fx-font-weight: bold;");
                     } else {
-                        ombrelloniSelezionati.add(numOmb);
+                        if (!selezioneMultipla) {
+                            for (Integer prev : ombrelloniSelezionati) {
+                                Button prevBtn = bottoniDisponibili.get(prev);
+                                if (prevBtn != null) {
+                                    prevBtn.setStyle("-fx-background-color: #2ecc71; -fx-text-fill: white; -fx-font-weight: bold;");
+                                }
+                            }
+                            ombrelloniSelezionati.clear();
+                        }
+                        ombrelloniSelezionati.add(numeroOmbrellone);
                         btn.setStyle("-fx-background-color: #f39c12; -fx-text-fill: white; -fx-font-weight: bold;");
                     }
                 });
@@ -282,19 +313,41 @@ public class OmbrelloniView extends BaseView {
     private void mostraFormModificaOmbrellone() {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("Modifica Ombrellone in Prenotazione");
-        GridPane grid = new GridPane(); grid.setHgap(10); grid.setVgap(10); grid.setPadding(new Insets(20));
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(20));
 
-        TextField txtCodPren = new TextField(); txtCodPren.setPromptText("Codice Prenotazione");
+        TextField txtCodPren = new TextField();
+        txtCodPren.setPromptText("Codice Prenotazione");
         Button btnCercaPren = new Button("🔍 Cerca");
         btnCercaPren.setOnAction(e -> mostraSelezionatorePrenotazione(txtCodPren));
         HBox boxPren = new HBox(8, txtCodPren, btnCercaPren);
 
-        TextField txtVecchioOmb = new TextField(); txtVecchioOmb.setPromptText("Ombrellone Attuale");
-        TextField txtNuovoOmb = new TextField(); txtNuovoOmb.setPromptText("Nuovo Ombrellone");
+        LocalDate dataBase = dataSelezionataSupplier.get();
+        DatePicker dpInizio = new DatePicker(dataBase);
+        DatePicker dpFine = new DatePicker(dataBase);
 
-        grid.add(new Label("Cod. Prenotazione:"), 0, 0); grid.add(boxPren, 1, 0);
-        grid.add(new Label("Ombrellone Attuale:"), 0, 1); grid.add(txtVecchioOmb, 1, 1);
-        grid.add(new Label("Nuovo Ombrellone:"), 0, 2); grid.add(txtNuovoOmb, 1, 2);
+        TextField txtNuovoOmb = new TextField();
+        txtNuovoOmb.setPromptText("Seleziona dalla mappa");
+        txtNuovoOmb.setEditable(false);
+
+        Button btnScegliOmb = new Button("🏖️ Scegli Ombrellone");
+        btnScegliOmb.setStyle("-fx-background-color: #34495e; -fx-text-fill: white; -fx-font-weight: bold;");
+        btnScegliOmb.setOnAction(e -> mostraMiniMappaDisponibili(dpInizio.getValue(), dpFine.getValue(), txtNuovoOmb, false));
+        HBox boxOmb = new HBox(8, txtNuovoOmb, btnScegliOmb);
+
+        dpInizio.setOnAction(e -> txtNuovoOmb.clear());
+        dpFine.setOnAction(e -> txtNuovoOmb.clear());
+
+        grid.add(new Label("Cod. Prenotazione:"), 0, 0);
+        grid.add(boxPren, 1, 0);
+        grid.add(new Label("Data Inizio:"), 0, 1);
+        grid.add(dpInizio, 1, 1);
+        grid.add(new Label("Data Fine:"), 0, 2);
+        grid.add(dpFine, 1, 2);
+        grid.add(new Label("Nuovo Ombrellone:"), 0, 3);
+        grid.add(boxOmb, 1, 3);
 
         dialog.getDialogPane().setContent(grid);
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
@@ -302,8 +355,22 @@ public class OmbrelloniView extends BaseView {
         dialog.showAndWait().ifPresent(res -> {
             if (res == ButtonType.OK && onModificaOmbrelloneAction != null) {
                 try {
-                    onModificaOmbrelloneAction.onModifica(Integer.parseInt(txtCodPren.getText().trim()),
-                            Integer.parseInt(txtVecchioOmb.getText().trim()), Integer.parseInt(txtNuovoOmb.getText().trim()));
+                    LocalDate inizio = dpInizio.getValue();
+                    LocalDate fine = dpFine.getValue();
+                    if (inizio == null || fine == null || inizio.isAfter(fine)) {
+                        mostraMessaggioEsito(false, "", "Seleziona un intervallo di date valido.");
+                        return;
+                    }
+                    if (txtNuovoOmb.getText().trim().isEmpty()) {
+                        mostraMessaggioEsito(false, "", "Seleziona un ombrellone disponibile dalla mappa.");
+                        return;
+                    }
+                    onModificaOmbrelloneAction.onModifica(
+                        Integer.parseInt(txtCodPren.getText().trim()),
+                        Integer.parseInt(txtNuovoOmb.getText().trim()),
+                        inizio,
+                        fine
+                    );
                 } catch (Exception ex) {
                     mostraMessaggioEsito(false, "", "Inserisci valori numerici validi.");
                 }

@@ -2,9 +2,14 @@ package controller;
 
 import java.time.LocalDate;
 import java.util.List;
+
 import common.Pair;
 import common.StoricoNoleggio;
-import dao.*;
+import dao.DipendenteDAO;
+import dao.NoleggioAttrezzaturaDAO;
+import dao.PagamentoDAO;
+import dao.PrenotazioneDAO;
+import dao.ZonaDAO;
 import model.Prenotazione;
 import view.ContabilitaStatisticheView;
 
@@ -32,6 +37,7 @@ public class StatisticheController {
         view.setOnRegistraPagamentoPrenotazione((importo, dataPag, metodo, codPren) -> {
             boolean ok = pagamentoDao.insertPagamentoPrenotazione(importo, dataPag, metodo, codPren);
             if (ok) {
+                prenotazioneDao.updateCostoTotale(codPren);
                 prenotazioneDao.updateStatoPagamento(codPren);
                 view.mostraMessaggioEsito(true, "Pagamento registrato con successo!", "");
                 apriCentroContabilita();
@@ -69,7 +75,10 @@ public class StatisticheController {
     }
 
     public void apriCentroContabilita() {
-        List<Pair<Prenotazione, Integer>> nonSaldatePren = prenotazioneDao.getPrenotazioniNonSaldate();
+        List<Pair<Prenotazione, Integer>> nonSaldatePren = prenotazioneDao.getPrenotazioniNonSaldate()
+                .stream()
+                .filter(pair -> pair.value() != null && pair.value() > 0)
+                .toList();
         List<StoricoNoleggio> nonSaldateNol = noleggioDao.getNoleggiNonSaldatiEsterni();
         Pair<Integer, Integer> reportOggi = pagamentoDao.getDailyReport(LocalDate.now());
 

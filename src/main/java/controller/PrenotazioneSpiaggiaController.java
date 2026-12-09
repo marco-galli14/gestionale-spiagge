@@ -3,7 +3,11 @@ package controller;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
-import dao.*;
+
+import dao.AllestimentoDAO;
+import dao.OmbrelloneDAO;
+import dao.PrenotazioneDAO;
+import dao.PrenotazioneGiornalieraDAO;
 import model.Ombrellone;
 import view.OmbrelloniView;
 
@@ -83,13 +87,35 @@ public class PrenotazioneSpiaggiaController {
 
         view.setOnRichiediStoricoPrenotazioni(() -> view.mostraStoricoPrenotazioni(prenotazioneDao.getStoricoPrenotazioni()));
 
-        view.setOnRichiediPrenotazioniGiornaliere(codPren -> 
+        view.setOnRichiediPrenotazioniGiornaliere(codPren ->
             view.mostraPrenotazioniGiornaliere(prenotazioneGiornalieraDao.getPrenotazioniGiornaliere(codPren))
         );
 
-        view.setOnModificaOmbrelloneAction((codPren, vecchioOmb, nuovoOmb) -> {
-            view.mostraMessaggioEsito(true, "Ombrellone modificato con successo!", "");
-            onAggiornaMappa.run();
+        view.setOnModificaOmbrelloneAction((codPren, nuovoOmb, dataInizio, dataFine) -> {
+            int giorniAggiornati = 0;
+            int giorniTotali = 0;
+
+            LocalDate currentDate = dataInizio;
+            while (!currentDate.isAfter(dataFine)) {
+                giorniTotali++;
+                if (prenotazioneGiornalieraDao.updateOmbrellone(nuovoOmb, codPren, currentDate)) {
+                    giorniAggiornati++;
+                }
+                currentDate = currentDate.plusDays(1);
+            }
+
+            if (giorniAggiornati > 0) {
+                prenotazioneDao.updateCostoTotale(codPren);
+                prenotazioneDao.updateStatoPagamento(codPren);
+                if (giorniAggiornati == giorniTotali) {
+                    view.mostraMessaggioEsito(true, "Ombrellone modificato per tutti i " + giorniAggiornati + " giorni!", "");
+                } else {
+                    view.mostraMessaggioEsito(true, "Ombrellone aggiornato su " + giorniAggiornati + " giorni su " + giorniTotali + " (alcuni giorni non erano presenti nella prenotazione).", "");
+                }
+                onAggiornaMappa.run();
+            } else {
+                view.mostraMessaggioEsito(false, "", "Modifica non riuscita: verifica codice prenotazione o intervallo date.");
+            }
         });
     }
 }
