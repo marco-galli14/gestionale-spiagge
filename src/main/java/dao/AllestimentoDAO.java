@@ -15,23 +15,29 @@ public class AllestimentoDAO {
 
     public boolean addAllestimento(String codSeduta, int codPrenotazione, int numero,
                                     LocalDate dataRiferimento, int quantita) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            return addAllestimento(conn, codSeduta, codPrenotazione, numero, dataRiferimento, quantita);
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    /** Come {@link #addAllestimento(String, int, int, LocalDate, int)}, ma usa una connessione esistente. */
+    public boolean addAllestimento(Connection conn, String codSeduta, int codPrenotazione, int numero,
+                                   LocalDate dataRiferimento, int quantita) throws SQLException {
         String sql = "INSERT INTO allestimento (CodSeduta, CodPrenotazione, Numero, DataRiferimento, Quantita) " +
                         "VALUES (?, ?, ?, ?, ?);";
 
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
-        try (Connection conn = DatabaseConnection.getConnection();
-            PreparedStatement stmt = conn.prepareStatement(sql)) {
-            
             stmt.setString(1, codSeduta);
             stmt.setInt(2, codPrenotazione);
             stmt.setInt(3, numero);
             stmt.setDate(4, Date.valueOf(dataRiferimento));
             stmt.setInt(5, quantita);
-            
+
             return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return false;
         }
     }
 

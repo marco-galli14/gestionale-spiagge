@@ -1,20 +1,13 @@
 package controller;
 
-import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 
 import common.StoricoPrenotazioneCampo;
-import dao.DatabaseConnection;
 import dao.NoleggioAttrezzaturaDAO;
 import dao.PrenotazioneCampoDAO;
-import dao.PrenotazioneDAO;
 import view.AttrezzatureCampiView;
 
 public class AttrezzatureCampiController {
@@ -22,7 +15,6 @@ public class AttrezzatureCampiController {
     private final AttrezzatureCampiView view;
     private final NoleggioAttrezzaturaDAO noleggioDao;
     private final PrenotazioneCampoDAO campoDao;
-    private final PrenotazioneDAO prenotazioneDao;
     private final Runnable onAggiornaMappa;
 
     private static final Map<String, String> NOMI_CAMPI_BY_CODICE = Map.of(
@@ -37,7 +29,6 @@ public class AttrezzatureCampiController {
         this.view = view;
         this.noleggioDao = noleggioDao;
         this.campoDao = new PrenotazioneCampoDAO();
-        this.prenotazioneDao = new PrenotazioneDAO();
         this.onAggiornaMappa = onAggiornaMappa;
 
         inizializzaListener();
@@ -49,12 +40,6 @@ public class AttrezzatureCampiController {
             if (codNol != -1) {
                 noleggioDao.aggiornaCostoTotaleNoleggio(codNol);
 
-                Integer codPrenAttiva = trovaCodPrenotazioneAttiva(cf, data);
-                if (codPrenAttiva != null) {
-                    prenotazioneDao.updateCostoTotale(codPrenAttiva);
-                    prenotazioneDao.updateStatoPagamento(codPrenAttiva);
-                }
-
                 view.mostraMessaggioEsito(true, "Noleggio salvato con successo!", "");
                 onAggiornaMappa.run();
             } else {
@@ -62,14 +47,11 @@ public class AttrezzatureCampiController {
             }
         });
 
+        view.setOnRichiediNoleggiEliminabili(noleggioDao::getNoleggiNonSaldati);
+
         view.setOnEliminaNoleggioAction(codNoleggio -> {
-            Integer codPrenCollegata = trovaCodPrenotazioneDaNoleggio(codNoleggio);
             boolean ok = noleggioDao.eliminaNoleggioAttrezzatura(codNoleggio);
-            if (ok && codPrenCollegata != null) {
-                prenotazioneDao.updateCostoTotale(codPrenCollegata);
-                prenotazioneDao.updateStatoPagamento(codPrenCollegata);
-            }
-            view.mostraMessaggioEsito(ok, "Noleggio eliminato con successo.", "Errore durante l'eliminazione del noleggio.");
+            view.mostraMessaggioEsito(ok, "Noleggio eliminato con successo.", "Impossibile eliminare il noleggio: controlla che non sia già stato pagato.");
             onAggiornaMappa.run();
         });
 
@@ -96,41 +78,6 @@ public class AttrezzatureCampiController {
         });
 
         view.setOnRichiediStoricoPrenotazioniCampo(campoDao::getStoricoPrenotazioneCampo);
-    }
-
-    private Integer trovaCodPrenotazioneAttiva(String cf, LocalDate data) {
-        String query = "SELECT CodPrenotazione FROM Prenotazione " +
-                       "WHERE CF = ? AND ? BETWEEN DataInizio AND DataFine LIMIT 1";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(query)) {
-            pstmt.setString(1, cf);
-            pstmt.setDate(2, Date.valueOf(data));
-            try (ResultSet rs = pstmt.executeQuery()) {
-                if (rs.next()) {
-                    return rs.getInt("CodPrenotazione");
-                }
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-        return null;
-    }
-
-    private Integer trovaCodPrenotazioneDaNoleggio(int codNoleggio) {
-        String query = "SELECT CodPrenotazione FROM noleggio_attrezzatura WHERE CodNoleggio = ?";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(query)) {
-            pstmt.setInt(1, codNoleggio);
-            try (ResultSet rs = pstmt.executeQuery()) {
-                if (rs.next()) {
-                    int val = rs.getInt("CodPrenotazione");
-                    return rs.wasNull() ? null : val;
-                }
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-        return null;
     }
 
     private boolean isCampoOccupato(LocalDate data, LocalTime oraInizio, LocalTime oraFine, String codCampo) {

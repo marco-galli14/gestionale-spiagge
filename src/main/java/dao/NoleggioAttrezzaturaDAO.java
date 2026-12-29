@@ -114,13 +114,13 @@ public class NoleggioAttrezzaturaDAO {
         return storicoNoleggi;
     }
 
-    public List<StoricoNoleggio> getNoleggiNonSaldatiEsterni() {
+    /** Tutti i noleggi senza pagamento, anche quelli di clienti con una prenotazione. */
+    public List<StoricoNoleggio> getNoleggiNonSaldati() {
         List<StoricoNoleggio> nonSaldate = new ArrayList<>();
         
         String query = "SELECT c.CF, c.Nome, c.Cognome, n.CodNoleggio, n.DataNoleggio, n.codAttrezzatura, n.OraInizio, n.DurataOre, n.CostoTotale " +
                     "FROM cliente c, noleggio_attrezzatura n " +
                     "WHERE c.CF = n.CF " +
-                    "AND n.CodPrenotazione IS NULL " +
                     "AND n.CodNoleggio NOT IN (SELECT p.CodNoleggio FROM pagamento p WHERE p.CodNoleggio IS NOT NULL)";
 
         try (Connection conn = DatabaseConnection.getConnection();

@@ -79,7 +79,7 @@ public class StatisticheController {
                 .stream()
                 .filter(pair -> pair.value() != null && pair.value() > 0)
                 .toList();
-        List<StoricoNoleggio> nonSaldateNol = noleggioDao.getNoleggiNonSaldatiEsterni();
+        List<StoricoNoleggio> nonSaldateNol = noleggioDao.getNoleggiNonSaldati();
         Pair<Integer, Integer> reportOggi = pagamentoDao.getDailyReport(LocalDate.now());
 
         view.mostraCentroContabilita(nonSaldatePren, nonSaldateNol, reportOggi.key(), reportOggi.value());

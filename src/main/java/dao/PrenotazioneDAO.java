@@ -18,13 +18,26 @@ public class PrenotazioneDAO {
 
     public int addPrenotazione(LocalDate dataInizio, LocalDate dataFine,
                                 int codDipendente, String cf) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            return addPrenotazione(conn, dataInizio, dataFine, codDipendente, cf);
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return -1;
+        }
+    }
+
+    /**
+     * Come {@link #addPrenotazione(LocalDate, LocalDate, int, String)}, ma usa una connessione
+     * esistente (per eseguire l'insert dentro una transazione).
+     */
+    public int addPrenotazione(Connection conn, LocalDate dataInizio, LocalDate dataFine,
+                               int codDipendente, String cf) throws SQLException {
         String sql = "INSERT INTO prenotazione (DataInizio, DataFine, PrezzoTotale, " +
                      "StatoPagamento, CodDipendente, CF, CodPacchetto, ID_gruppo) " +
                      "VALUES (?, ?, 0, 0, ?, ?, NULL, " +
                      "(SELECT c.ID_gruppo FROM cliente c WHERE c.CF = ?));";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
 
             stmt.setDate(1, Date.valueOf(dataInizio));
             stmt.setDate(2, Date.valueOf(dataFine));
@@ -41,13 +54,20 @@ public class PrenotazioneDAO {
                 }
             }
             return -1;
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return -1;
         }
     }
 
     public boolean updatePacchettoSconto(int codPrenotazione) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            return updatePacchettoSconto(conn, codPrenotazione);
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    /** Come {@link #updatePacchettoSconto(int)}, ma usa una connessione esistente. */
+    public boolean updatePacchettoSconto(Connection conn, int codPrenotazione) throws SQLException {
         String sql = "UPDATE prenotazione p " +
                      "SET p.CodPacchetto = (" +
                          "CASE " +
@@ -59,18 +79,28 @@ public class PrenotazioneDAO {
                          "END) " +
                      "WHERE p.CodPrenotazione = ?;";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
             stmt.setInt(1, codPrenotazione);
             return stmt.executeUpdate() > 0;
+        }
+    }
+
+    /** Ricalcola il prezzo della prenotazione. I noleggi sono esclusi: hanno un conto separato. */
+    public boolean updateCostoTotale(int codPrenotazione) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            return updateCostoTotale(conn, codPrenotazione);
         } catch (SQLException e) {
             e.printStackTrace();
             return false;
         }
     }
 
-    public boolean updateCostoTotale(int codPrenotazione) {
+    /**
+     * Come {@link #updateCostoTotale(int)}, ma usa una connessione esistente: dentro una
+     * transazione la query vede anche le righe appena inserite e non ancora confermate.
+     */
+    public boolean updateCostoTotale(Connection conn, int codPrenotazione) throws SQLException {
         String sql = "UPDATE prenotazione p \n" +
                      "LEFT JOIN pacchetto_sconto ps ON p.CodPacchetto = ps.CodPacchetto \n" +
                      "SET p.PrezzoTotale = ROUND(( \n" +
@@ -115,29 +145,27 @@ public class PrenotazioneDAO {
                              ") \n" +
                              "ELSE 0 \n" +
                          "END / 100.0) \n" +
-                         "+ COALESCE(( \n" +
-                             "SELECT SUM(n.DurataOre * tn.TariffaOraria) \n" +
-                             "FROM noleggio_attrezzatura n \n" +
-                             "JOIN tariffa_noleggio tn ON n.CodAttrezzatura = tn.CodAttrezzatura \n" +
-                             "JOIN stagione st ON tn.CodStagione = st.CodStagione \n" +
-                             "WHERE n.CodPrenotazione = p.CodPrenotazione \n" +
-                             "AND n.DataNoleggio BETWEEN st.DataInizio AND st.DataFine \n" +
-                         "), 0) \n" +
                      "), 0) \n" +
                      "WHERE p.CodPrenotazione = ? ;";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
             stmt.setInt(1, codPrenotazione);
             return stmt.executeUpdate() > 0;
+        }
+    }
+
+    public boolean updateStatoPagamento(int codPrenotazione) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            return updateStatoPagamento(conn, codPrenotazione);
         } catch (SQLException e) {
             e.printStackTrace();
             return false;
         }
     }
 
-    public boolean updateStatoPagamento(int codPrenotazione) {
+    /** Come {@link #updateStatoPagamento(int)}, ma usa una connessione esistente. */
+    public boolean updateStatoPagamento(Connection conn, int codPrenotazione) throws SQLException {
         String sql = "UPDATE prenotazione p \n" +
                      "SET p.StatoPagamento = CASE \n" +
                          "WHEN ( \n" +
@@ -150,14 +178,10 @@ public class PrenotazioneDAO {
                      "END \n" +
                      "WHERE p.CodPrenotazione = ?;";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
             stmt.setInt(1, codPrenotazione);
             return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return false;
         }
     }
 
@@ -218,10 +242,19 @@ public class PrenotazioneDAO {
     }
 
     public List<StoricoPrenotazione> getStoricoPrenotazioni() {
+        return leggiStorico("");
+    }
+
+    /** Le prenotazioni senza alcun pagamento (nemmeno un acconto): solo queste si possono eliminare. */
+    public List<StoricoPrenotazione> getPrenotazioniEliminabili() {
+        return leggiStorico(" AND NOT EXISTS (SELECT 1 FROM pagamento pg WHERE pg.CodPrenotazione = p.CodPrenotazione)");
+    }
+
+    private List<StoricoPrenotazione> leggiStorico(String filtro) {
         List<StoricoPrenotazione> storicoPrenotazioni = new ArrayList<>();
         String query = "SELECT c.CF, c.Nome, c.Cognome, p.CodPrenotazione, p.DataInizio, p.DataFine, p.PrezzoTotale " +
                        "FROM cliente c, prenotazione p " +
-                       "WHERE c.CF = p.CF";
+                       "WHERE c.CF = p.CF" + filtro;
 
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(query);

@@ -71,7 +71,7 @@ public class ContabilitaStatisticheView extends BaseView {
         boxReport.getChildren().addAll(lblReportOggi, boxCercaData);
 
         ComboBox<String> cmbTipoPagamento = new ComboBox<>();
-        cmbTipoPagamento.getItems().addAll("Prenotazioni Spiaggia", "Noleggi Esterni");
+        cmbTipoPagamento.getItems().addAll("Prenotazioni Spiaggia", "Noleggi");
         cmbTipoPagamento.setValue("Prenotazioni Spiaggia");
         HBox boxScelta = new HBox(10, new Label("Seleziona Categoria:"), cmbTipoPagamento);
         boxScelta.setAlignment(Pos.CENTER_LEFT);

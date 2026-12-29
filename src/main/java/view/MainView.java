@@ -66,7 +66,7 @@ public class MainView {
     @FunctionalInterface public interface OnSalvaStagioneListener { void onSalva(String codStagione, LocalDate inizio, LocalDate fine); }
     @FunctionalInterface public interface OnSalvaTariffaZonaListener { void onSalva(String codStagione, int codZona, int tariffa); }
     @FunctionalInterface public interface OnSalvaTariffaNoleggioListener { void onSalva(String codStagione, String codAttrezzatura, int tariffaOraria); }
-    @FunctionalInterface public interface OnModificaOmbrelloneListener { void onModifica(int codPren, int nuovoOmb, LocalDate dataInizio, LocalDate dataFine); }
+    @FunctionalInterface public interface OnModificaOmbrelloneListener { void onModifica(int codPren, int vecchioOmb, int nuovoOmb, LocalDate dataInizio, LocalDate dataFine); }
 
     public MainView(Stage stage) {
         this.stage = stage;

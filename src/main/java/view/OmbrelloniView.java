@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -20,6 +21,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
@@ -58,8 +60,10 @@ public class OmbrelloniView extends BaseView {
     private OnModificaOmbrelloneListener onModificaOmbrelloneAction;
     private BiFunction<LocalDate, LocalDate, List<Integer>> onRichiediOmbrelloniDisponibili;
     private Supplier<List<StoricoPrenotazione>> onRichiediStoricoPrenotazioniList;
+    private Supplier<List<StoricoPrenotazione>> onRichiediPrenotazioniEliminabili;
     private Runnable onRichiediStoricoPrenotazioni;
     private Consumer<Integer> onRichiediPrenotazioniGiornaliere;
+    private Function<Integer, List<PrenotazioneGiornaliera>> onRichiediGiorniPrenotazione;
     private OnModificaAllestimentoGiornalieroListener onModificaAllestimentoGiornaliero;
     private OnRichiediAllestimentiGiornoListener onRichiediAllestimentiGiorno;
 
@@ -75,8 +79,10 @@ public class OmbrelloniView extends BaseView {
     public void setOnModificaOmbrelloneAction(OnModificaOmbrelloneListener l) { this.onModificaOmbrelloneAction = l; }
     public void setOnRichiediOmbrelloniDisponibili(BiFunction<LocalDate, LocalDate, List<Integer>> l) { this.onRichiediOmbrelloniDisponibili = l; }
     public void setOnRichiediStoricoPrenotazioniList(Supplier<List<StoricoPrenotazione>> l) { this.onRichiediStoricoPrenotazioniList = l; }
+    public void setOnRichiediPrenotazioniEliminabili(Supplier<List<StoricoPrenotazione>> l) { this.onRichiediPrenotazioniEliminabili = l; }
     public void setOnRichiediStoricoPrenotazioni(Runnable l) { this.onRichiediStoricoPrenotazioni = l; }
     public void setOnRichiediPrenotazioniGiornaliere(Consumer<Integer> l) { this.onRichiediPrenotazioniGiornaliere = l; }
+    public void setOnRichiediGiorniPrenotazione(Function<Integer, List<PrenotazioneGiornaliera>> l) { this.onRichiediGiorniPrenotazione = l; }
     public void setOnModificaAllestimentoGiornaliero(OnModificaAllestimentoGiornalieroListener l) { this.onModificaAllestimentoGiornaliero = l; }
     public void setOnRichiediAllestimentiGiorno(OnRichiediAllestimentiGiornoListener l) { this.onRichiediAllestimentiGiorno = l; }
 
@@ -157,6 +163,10 @@ public class OmbrelloniView extends BaseView {
         btnScegliOmb.setOnAction(e -> mostraMiniMappaDisponibili(dpInizio.getValue(), dpFine.getValue(), txtOmbrelloni, true));
         HBox boxOmb = new HBox(8, txtOmbrelloni, btnScegliOmb);
         boxOmb.setAlignment(Pos.CENTER_LEFT);
+
+        // Se cambiano le date, la disponibilità va riverificata: la scelta precedente non vale più
+        dpInizio.setOnAction(e -> txtOmbrelloni.clear());
+        dpFine.setOnAction(e -> txtOmbrelloni.clear());
 
         Spinner<Integer> spnLettini = new Spinner<>(0, 10, 0);
         Spinner<Integer> spnSdraio = new Spinner<>(0, 10, 0);
@@ -263,9 +273,14 @@ public class OmbrelloniView extends BaseView {
         popup.showAndWait();
     }
 
-    @SuppressWarnings("unchecked")
     public void mostraSelezionatorePrenotazione(TextField targetField) {
-        if (onRichiediStoricoPrenotazioniList == null) {
+        mostraSelezionatorePrenotazione(targetField, onRichiediStoricoPrenotazioniList,
+                "Fai doppio clic sulla prenotazione per selezionarla:");
+    }
+
+    @SuppressWarnings("unchecked")
+    private void mostraSelezionatorePrenotazione(TextField targetField, Supplier<List<StoricoPrenotazione>> prenotazioni, String istruzioni) {
+        if (prenotazioni == null) {
             mostraMessaggioEsito(false, "", "Impossibile recuperare lo storico delle prenotazioni.");
             return;
         }
@@ -290,7 +305,7 @@ public class OmbrelloniView extends BaseView {
         tabella.getColumns().addAll(colCod, colCf, colNome, colInizio, colFine, colPrezzo);
         tabella.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
 
-        List<StoricoPrenotazione> storico = onRichiediStoricoPrenotazioniList.get();
+        List<StoricoPrenotazione> storico = prenotazioni.get();
         tabella.setItems(FXCollections.observableArrayList(storico != null ? storico : new ArrayList<>()));
 
         tabella.setRowFactory(tv -> {
@@ -304,7 +319,7 @@ public class OmbrelloniView extends BaseView {
             return row;
         });
 
-        VBox layout = new VBox(10, new Label("Fai doppio clic sulla prenotazione per selezionarla:"), tabella);
+        VBox layout = new VBox(10, new Label(istruzioni), tabella);
         layout.setPadding(new Insets(15));
         popup.setScene(new Scene(layout, 600, 400));
         popup.showAndWait();
@@ -337,8 +352,14 @@ public class OmbrelloniView extends BaseView {
         btnScegliOmb.setOnAction(e -> mostraMiniMappaDisponibili(dpInizio.getValue(), dpFine.getValue(), txtNuovoOmb, false));
         HBox boxOmb = new HBox(8, txtNuovoOmb, btnScegliOmb);
 
-        dpInizio.setOnAction(e -> txtNuovoOmb.clear());
-        dpFine.setOnAction(e -> txtNuovoOmb.clear());
+        ComboBox<Integer> cmbVecchioOmb = new ComboBox<>();
+        cmbVecchioOmb.setPromptText("Scegli prenotazione e date");
+        Runnable aggiornaVecchiOmb = () ->
+                aggiornaOmbrelloniPrenotazione(cmbVecchioOmb, txtCodPren.getText(), dpInizio.getValue(), dpFine.getValue());
+
+        txtCodPren.textProperty().addListener((obs, oldVal, newVal) -> aggiornaVecchiOmb.run());
+        dpInizio.setOnAction(e -> { txtNuovoOmb.clear(); aggiornaVecchiOmb.run(); });
+        dpFine.setOnAction(e -> { txtNuovoOmb.clear(); aggiornaVecchiOmb.run(); });
 
         grid.add(new Label("Cod. Prenotazione:"), 0, 0);
         grid.add(boxPren, 1, 0);
@@ -346,8 +367,10 @@ public class OmbrelloniView extends BaseView {
         grid.add(dpInizio, 1, 1);
         grid.add(new Label("Data Fine:"), 0, 2);
         grid.add(dpFine, 1, 2);
-        grid.add(new Label("Nuovo Ombrellone:"), 0, 3);
-        grid.add(boxOmb, 1, 3);
+        grid.add(new Label("Ombrellone da sostituire:"), 0, 3);
+        grid.add(cmbVecchioOmb, 1, 3);
+        grid.add(new Label("Nuovo Ombrellone:"), 0, 4);
+        grid.add(boxOmb, 1, 4);
 
         dialog.getDialogPane().setContent(grid);
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
@@ -361,12 +384,17 @@ public class OmbrelloniView extends BaseView {
                         mostraMessaggioEsito(false, "", "Seleziona un intervallo di date valido.");
                         return;
                     }
+                    if (cmbVecchioOmb.getValue() == null) {
+                        mostraMessaggioEsito(false, "", "Seleziona l'ombrellone da sostituire (controlla codice prenotazione e date).");
+                        return;
+                    }
                     if (txtNuovoOmb.getText().trim().isEmpty()) {
                         mostraMessaggioEsito(false, "", "Seleziona un ombrellone disponibile dalla mappa.");
                         return;
                     }
                     onModificaOmbrelloneAction.onModifica(
                         Integer.parseInt(txtCodPren.getText().trim()),
+                        cmbVecchioOmb.getValue(),
                         Integer.parseInt(txtNuovoOmb.getText().trim()),
                         inizio,
                         fine
@@ -378,11 +406,30 @@ public class OmbrelloniView extends BaseView {
         });
     }
 
+    /** Elenca gli ombrelloni della prenotazione nelle date indicate; se è uno solo, lo seleziona. */
+    private void aggiornaOmbrelloniPrenotazione(ComboBox<Integer> combo, String codice, LocalDate inizio, LocalDate fine) {
+        combo.getItems().clear();
+        combo.setValue(null);
+        if (onRichiediGiorniPrenotazione == null || inizio == null || fine == null || !codice.trim().matches("\\d{1,9}")) {
+            return;
+        }
+        combo.getItems().setAll(onRichiediGiorniPrenotazione.apply(Integer.parseInt(codice.trim())).stream()
+                .filter(g -> !g.getDataRiferimento().isBefore(inizio) && !g.getDataRiferimento().isAfter(fine))
+                .map(PrenotazioneGiornaliera::getNumero)
+                .distinct().sorted().toList());
+        if (combo.getItems().size() == 1) {
+            combo.setValue(combo.getItems().get(0));
+        }
+    }
+
     private void mostraFormEliminaPrenotazione() {
         VBox layout = new VBox(15); layout.setAlignment(Pos.CENTER);
         TextField txtCod = new TextField(); txtCod.setMaxWidth(200);
+        txtCod.setEditable(false);
+        txtCod.setPromptText("Seleziona dalla lista");
         Button btnCerca = new Button("🔍 Cerca Prenotazione");
-        btnCerca.setOnAction(e -> mostraSelezionatorePrenotazione(txtCod));
+        btnCerca.setOnAction(e -> mostraSelezionatorePrenotazione(txtCod, onRichiediPrenotazioniEliminabili,
+                "Fai doppio clic sulla prenotazione da eliminare.\nQuelle con pagamenti registrati non sono eliminabili."));
 
         Button btnElimina = new Button("Elimina Definitivamente");
         btnElimina.setStyle("-fx-background-color: #e74c3c; -fx-text-fill: white;");
@@ -393,7 +440,7 @@ public class OmbrelloniView extends BaseView {
                     onTornaAllaMappa.run();
                 }
             } catch (NumberFormatException ex) {
-                mostraMessaggioEsito(false, "", "Il codice deve essere numerico.");
+                mostraMessaggioEsito(false, "", "Seleziona prima una prenotazione dalla lista.");
             }
         });
 
@@ -402,7 +449,7 @@ public class OmbrelloniView extends BaseView {
 
         HBox boxAzioni = new HBox(10, btnElimina, btnIndietro);
         boxAzioni.setAlignment(Pos.CENTER);
-        layout.getChildren().addAll(new Label("Codice Numerico Prenotazione da eliminare:"), txtCod, btnCerca, boxAzioni);
+        layout.getChildren().addAll(new Label("Prenotazione da eliminare:"), txtCod, btnCerca, boxAzioni);
         stage.setScene(new Scene(layout, stage.getScene().getWidth(), stage.getScene().getHeight()));
     }
 

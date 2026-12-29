@@ -18,6 +18,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
+import javafx.stage.Modality;
 import javafx.stage.Stage;
 import model.Cliente;
 import view.MainView.*;
@@ -32,6 +33,7 @@ public class AttrezzatureCampiView extends BaseView {
     private Supplier<List<Cliente>> onRichiediListaClienti;
     private OnCreaNoleggioListener onCreaNoleggioAction;
     private Consumer<Integer> onEliminaNoleggioAction;
+    private Supplier<List<StoricoNoleggio>> onRichiediNoleggiEliminabili;
     private OnCreaPrenotazioneCampoListener onCreaPrenotazioneCampoAction;
     private Supplier<List<StoricoPrenotazioneCampo>> onRichiediStoricoPrenotazioniCampo;
     private Consumer<Integer> onEliminaPrenotazioneCampoAction;
@@ -44,6 +46,7 @@ public class AttrezzatureCampiView extends BaseView {
     public void setOnRichiediListaClienti(Supplier<List<Cliente>> l) { this.onRichiediListaClienti = l; }
     public void setOnCreaNoleggioAction(OnCreaNoleggioListener l) { this.onCreaNoleggioAction = l; }
     public void setOnEliminaNoleggioAction(Consumer<Integer> l) { this.onEliminaNoleggioAction = l; }
+    public void setOnRichiediNoleggiEliminabili(Supplier<List<StoricoNoleggio>> l) { this.onRichiediNoleggiEliminabili = l; }
     public void setOnCreaPrenotazioneCampoAction(OnCreaPrenotazioneCampoListener l) { this.onCreaPrenotazioneCampoAction = l; }
     public void setOnEliminaPrenotazioneCampoAction(Consumer<Integer> l) { this.onEliminaPrenotazioneCampoAction = l; }
     public void setOnRichiediStoricoPrenotazioniCampo(Supplier<List<StoricoPrenotazioneCampo>> l) {
@@ -156,6 +159,10 @@ public class AttrezzatureCampiView extends BaseView {
     private void mostraFormEliminaNoleggio() {
         VBox layout = new VBox(15); layout.setAlignment(Pos.CENTER);
         TextField txtCod = new TextField(); txtCod.setMaxWidth(200);
+        txtCod.setEditable(false);
+        txtCod.setPromptText("Seleziona dalla lista");
+        Button btnCerca = new Button("🔍 Cerca Noleggio");
+        btnCerca.setOnAction(e -> mostraSelezionatoreNoleggio(txtCod));
 
         Button btnElimina = new Button("Elimina Definitivamente");
         btnElimina.setStyle("-fx-background-color: #e74c3c; -fx-text-fill: white;");
@@ -166,7 +173,7 @@ public class AttrezzatureCampiView extends BaseView {
                     onTornaAllaMappa.run();
                 }
             } catch (NumberFormatException ex) {
-                mostraMessaggioEsito(false, "", "Il codice deve essere numerico.");
+                mostraMessaggioEsito(false, "", "Seleziona prima un noleggio dalla lista.");
             }
         });
 
@@ -175,8 +182,50 @@ public class AttrezzatureCampiView extends BaseView {
 
         HBox boxAzioni = new HBox(10, btnElimina, btnIndietro);
         boxAzioni.setAlignment(Pos.CENTER);
-        layout.getChildren().addAll(new Label("Codice Numerico Noleggio da eliminare:"), txtCod, boxAzioni);
+        layout.getChildren().addAll(new Label("Noleggio da eliminare:"), txtCod, btnCerca, boxAzioni);
         stage.setScene(new Scene(layout, stage.getScene().getWidth(), stage.getScene().getHeight()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private void mostraSelezionatoreNoleggio(TextField targetField) {
+        if (onRichiediNoleggiEliminabili == null) {
+            mostraMessaggioEsito(false, "", "Impossibile recuperare la lista dei noleggi.");
+            return;
+        }
+        Stage popup = new Stage();
+        popup.initModality(Modality.APPLICATION_MODAL);
+        popup.setTitle("Seleziona Noleggio");
+
+        TableView<StoricoNoleggio> tabella = new TableView<>();
+        tabella.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        TableColumn<StoricoNoleggio, Integer> colCod = new TableColumn<>("Codice");
+        colCod.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue().codNoleggio()));
+        TableColumn<StoricoNoleggio, String> colNome = new TableColumn<>("Nome e Cognome");
+        colNome.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().nome() + " " + cell.getValue().cognome()));
+        TableColumn<StoricoNoleggio, String> colAttrezzatura = new TableColumn<>("Attrezzatura");
+        colAttrezzatura.setCellValueFactory(cell -> new SimpleStringProperty(cell.getValue().codAttrezzatura()));
+        TableColumn<StoricoNoleggio, LocalDate> colData = new TableColumn<>("Data");
+        colData.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue().dataNoleggio()));
+        TableColumn<StoricoNoleggio, Integer> colCosto = new TableColumn<>("Costo (€)");
+        colCosto.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue().costoTotale()));
+        tabella.getColumns().addAll(colCod, colNome, colAttrezzatura, colData, colCosto);
+        tabella.setItems(FXCollections.observableArrayList(onRichiediNoleggiEliminabili.get()));
+
+        tabella.setRowFactory(tv -> {
+            TableRow<StoricoNoleggio> row = new TableRow<>();
+            row.setOnMouseClicked(event -> {
+                if (event.getClickCount() == 2 && !row.isEmpty()) {
+                    targetField.setText(String.valueOf(row.getItem().codNoleggio()));
+                    popup.close();
+                }
+            });
+            return row;
+        });
+
+        VBox layout = new VBox(10, new Label("Fai doppio clic sul noleggio da eliminare.\nQuelli già pagati non sono eliminabili."), tabella);
+        layout.setPadding(new Insets(15));
+        popup.setScene(new Scene(layout, 600, 400));
+        popup.showAndWait();
     }
 
     @SuppressWarnings("unchecked")

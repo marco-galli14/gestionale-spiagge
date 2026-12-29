@@ -9,6 +9,7 @@ import dao.OmbrelloneDAO;
 import dao.PrenotazioneDAO;
 import dao.PrenotazioneGiornalieraDAO;
 import model.Ombrellone;
+import service.PrenotazioneService;
 import view.OmbrelloniView;
 
 public class PrenotazioneSpiaggiaController {
@@ -18,6 +19,7 @@ public class PrenotazioneSpiaggiaController {
     private final OmbrelloneDAO ombrelloneDao;
     private final PrenotazioneGiornalieraDAO prenotazioneGiornalieraDao;
     private final AllestimentoDAO allestimentoDao;
+    private final PrenotazioneService prenotazioneService;
     private final Runnable onAggiornaMappa;
 
     public PrenotazioneSpiaggiaController(OmbrelloniView view, Runnable onAggiornaMappa) {
@@ -27,12 +29,22 @@ public class PrenotazioneSpiaggiaController {
         this.ombrelloneDao = new OmbrelloneDAO();
         this.prenotazioneGiornalieraDao = new PrenotazioneGiornalieraDAO();
         this.allestimentoDao = new AllestimentoDAO();
+        this.prenotazioneService = new PrenotazioneService(prenotazioneDao, prenotazioneGiornalieraDao, allestimentoDao);
 
         inizializzaListener();
     }
 
+    /** Restituisce gli ombrelloni richiesti che non sono liberi per tutto l'intervallo. */
+    private List<Integer> ombrelloniNonDisponibili(List<Integer> richiesti, LocalDate dataInizio, LocalDate dataFine) {
+        List<Integer> liberi = ombrelloneDao.getOmbrelloniDisponibili(dataInizio, dataFine).stream()
+                .map(Ombrellone::getNumero)
+                .toList();
+        return richiesti.stream().filter(n -> !liberi.contains(n)).toList();
+    }
+
     private void inizializzaListener() {
         view.setOnRichiediStoricoPrenotazioniList(prenotazioneDao::getStoricoPrenotazioni);
+        view.setOnRichiediPrenotazioniEliminabili(prenotazioneDao::getPrenotazioniEliminabili);
 
         view.setOnRichiediOmbrelloniDisponibili((dataInizio, dataFine) -> {
             List<Ombrellone> disponibili = ombrelloneDao.getOmbrelloniDisponibili(dataInizio, dataFine);
@@ -40,30 +52,33 @@ public class PrenotazioneSpiaggiaController {
         });
 
         view.setOnCreaPrenotazioneAction((dataInizio, dataFine, codDip, cf, ombrelloni, lettini, sdraio, sedie) -> {
-            int codPren = prenotazioneDao.addPrenotazione(dataInizio, dataFine, codDip, cf);
+            if (dataInizio == null || dataFine == null || dataInizio.isAfter(dataFine)) {
+                view.mostraMessaggioEsito(false, "", "Seleziona un intervallo di date valido.");
+                return;
+            }
+            if (ombrelloni.isEmpty()) {
+                view.mostraMessaggioEsito(false, "", "Seleziona almeno un ombrellone.");
+                return;
+            }
+            List<Integer> occupati = ombrelloniNonDisponibili(ombrelloni, dataInizio, dataFine);
+            if (!occupati.isEmpty()) {
+                view.mostraMessaggioEsito(false, "", "Ombrelloni non disponibili nel periodo scelto: " + occupati);
+                return;
+            }
+
+            int codPren = prenotazioneService.creaPrenotazioneCompleta(dataInizio, dataFine, codDip, cf,
+                    ombrelloni, lettini, sdraio, sedie);
             if (codPren != -1) {
-                prenotazioneDao.updatePacchettoSconto(codPren);
-                for (int numOmb : ombrelloni) {
-                    LocalDate currentDate = dataInizio;
-                    while (!currentDate.isAfter(dataFine)) {
-                        prenotazioneGiornalieraDao.addPrenotazioneGiornaliera(codPren, numOmb, currentDate);
-                        if (lettini > 0) allestimentoDao.addAllestimento("LET", codPren, numOmb, currentDate, lettini);
-                        if (sdraio > 0) allestimentoDao.addAllestimento("SDR", codPren, numOmb, currentDate, sdraio);
-                        if (sedie > 0) allestimentoDao.addAllestimento("SED", codPren, numOmb, currentDate, sedie);
-                        currentDate = currentDate.plusDays(1);
-                    }
-                }
-                prenotazioneDao.updateCostoTotale(codPren);
-                view.mostraMessaggioEsito(true, "Prenotazione creata con successo!", "");
+                view.mostraMessaggioEsito(true, "Prenotazione " + codPren + " creata con successo!", "");
                 onAggiornaMappa.run();
             } else {
-                view.mostraMessaggioEsito(false, "", "Impossibile creare la prenotazione.");
+                view.mostraMessaggioEsito(false, "", "Impossibile creare la prenotazione: nessun dato è stato salvato.");
             }
         });
 
         view.setOnEliminaPrenotazioneSpiaggiaAction(codPren -> {
             boolean ok = prenotazioneDao.eliminaPrenotazione(codPren);
-            view.mostraMessaggioEsito(ok, "Prenotazione eliminata con successo.", "Impossibile eliminare la prenotazione.");
+            view.mostraMessaggioEsito(ok, "Prenotazione eliminata con successo.", "Impossibile eliminare la prenotazione: controlla che non ci siano pagamenti registrati.");
             onAggiornaMappa.run();
         });
 
@@ -91,30 +106,18 @@ public class PrenotazioneSpiaggiaController {
             view.mostraPrenotazioniGiornaliere(prenotazioneGiornalieraDao.getPrenotazioniGiornaliere(codPren))
         );
 
-        view.setOnModificaOmbrelloneAction((codPren, nuovoOmb, dataInizio, dataFine) -> {
-            int giorniAggiornati = 0;
-            int giorniTotali = 0;
+        view.setOnRichiediGiorniPrenotazione(prenotazioneGiornalieraDao::getPrenotazioniGiornaliere);
 
-            LocalDate currentDate = dataInizio;
-            while (!currentDate.isAfter(dataFine)) {
-                giorniTotali++;
-                if (prenotazioneGiornalieraDao.updateOmbrellone(nuovoOmb, codPren, currentDate)) {
-                    giorniAggiornati++;
-                }
-                currentDate = currentDate.plusDays(1);
-            }
-
-            if (giorniAggiornati > 0) {
-                prenotazioneDao.updateCostoTotale(codPren);
-                prenotazioneDao.updateStatoPagamento(codPren);
-                if (giorniAggiornati == giorniTotali) {
-                    view.mostraMessaggioEsito(true, "Ombrellone modificato per tutti i " + giorniAggiornati + " giorni!", "");
-                } else {
-                    view.mostraMessaggioEsito(true, "Ombrellone aggiornato su " + giorniAggiornati + " giorni su " + giorniTotali + " (alcuni giorni non erano presenti nella prenotazione).", "");
-                }
+        view.setOnModificaOmbrelloneAction((codPren, vecchioOmb, nuovoOmb, dataInizio, dataFine) -> {
+            int giorniModificati = prenotazioneService.sostituisciOmbrellone(codPren, vecchioOmb, nuovoOmb, dataInizio, dataFine);
+            if (giorniModificati > 0) {
+                view.mostraMessaggioEsito(true, "Ombrellone " + vecchioOmb + " sostituito con il " + nuovoOmb
+                        + ". Giorni modificati: " + giorniModificati + ".", "");
                 onAggiornaMappa.run();
+            } else if (giorniModificati == 0) {
+                view.mostraMessaggioEsito(false, "", "L'ombrellone " + vecchioOmb + " non fa parte della prenotazione in quelle date.");
             } else {
-                view.mostraMessaggioEsito(false, "", "Modifica non riuscita: verifica codice prenotazione o intervallo date.");
+                view.mostraMessaggioEsito(false, "", "Modifica non riuscita: nessun giorno è stato cambiato.");
             }
         });
     }
