@@ -41,7 +41,6 @@ import javafx.stage.Stage;
 import model.Allestimento;
 import model.Cliente;
 import model.PrenotazioneGiornaliera;
-import view.MainView.*;
 import view.MainView.OnCreaPrenotazioneListener;
 import view.MainView.OnModificaAllestimentoGiornalieroListener;
 import view.MainView.OnModificaOmbrelloneListener;
