@@ -13,16 +13,7 @@ import model.PrenotazioneGiornaliera;
 
 public class PrenotazioneGiornalieraDAO {
 
-    public boolean addPrenotazioneGiornaliera(int codPrenotazione, int numero, LocalDate dataRiferimento) {
-        try (Connection conn = DatabaseConnection.getConnection()) {
-            return addPrenotazioneGiornaliera(conn, codPrenotazione, numero, dataRiferimento);
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return false;
-        }
-    }
-
-    /** Come {@link #addPrenotazioneGiornaliera(int, int, LocalDate)}, ma usa una connessione esistente. */
+    /** Assegna un ombrellone alla prenotazione per un giorno, usando una connessione esistente. */
     public boolean addPrenotazioneGiornaliera(Connection conn, int codPrenotazione, int numero,
                                               LocalDate dataRiferimento) throws SQLException {
         String sql = "INSERT INTO prenotazione_giornaliera (CodPrenotazione, Numero, DataRiferimento) " +

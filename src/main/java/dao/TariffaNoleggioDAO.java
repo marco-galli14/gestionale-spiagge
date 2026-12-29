@@ -6,21 +6,18 @@ import java.sql.SQLException;
 
 public class TariffaNoleggioDAO {
 
-    public boolean inserisciTariffaNoleggio(String codStagione, String codAttrezzatura, int tariffaOraria) {
+    /** Inserisce la tariffa oraria di un'attrezzatura usando una connessione esistente. */
+    public boolean inserisciTariffaNoleggio(Connection conn, String codStagione, String codAttrezzatura, int tariffaOraria)
+            throws SQLException {
         String query = "INSERT INTO tariffa_noleggio (CodStagione, CodAttrezzatura, TariffaOraria) VALUES (?, ?, ?)";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(query)) {
+        try (PreparedStatement pstmt = conn.prepareStatement(query)) {
 
             pstmt.setString(1, codStagione);
             pstmt.setString(2, codAttrezzatura);
-            pstmt.setInt(3, tariffaOraria); // Aggiornato a setInt
+            pstmt.setInt(3, tariffaOraria);
 
             return pstmt.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return false;
         }
     }
 }

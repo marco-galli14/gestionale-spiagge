@@ -2,6 +2,7 @@ package view;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -15,6 +16,9 @@ import javafx.scene.layout.*;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import model.Cliente;
+import model.Dipendente;
+import model.Gruppo;
+import model.Hotel;
 import view.MainView.OnSalvaClienteListener;
 
 public abstract class BaseView {
@@ -22,9 +26,56 @@ public abstract class BaseView {
     protected final Stage stage;
     protected final Runnable onTornaAllaMappa;
 
+    private Supplier<List<Dipendente>> onRichiediListaDipendenti;
+    private Supplier<List<Gruppo>> onRichiediListaGruppi;
+    private Supplier<List<Hotel>> onRichiediListaHotel;
+
+    /** Voce di un menu a tendina: mostra la descrizione e conserva il codice (null = nessuna scelta). */
+    protected record Voce(Integer codice, String descrizione) {
+        @Override
+        public String toString() {
+            return descrizione;
+        }
+    }
+
     public BaseView(Stage stage, Runnable onTornaAllaMappa) {
         this.stage = stage;
         this.onTornaAllaMappa = onTornaAllaMappa;
+    }
+
+    public void setOnRichiediListaDipendenti(Supplier<List<Dipendente>> l) { this.onRichiediListaDipendenti = l; }
+    public void setOnRichiediListaGruppi(Supplier<List<Gruppo>> l) { this.onRichiediListaGruppi = l; }
+    public void setOnRichiediListaHotel(Supplier<List<Hotel>> l) { this.onRichiediListaHotel = l; }
+
+    protected ComboBox<Voce> creaComboDipendenti() {
+        ComboBox<Voce> combo = creaCombo(onRichiediListaDipendenti,
+                d -> new Voce(d.getCodDipendente(), d.getCodDipendente() + " - " + d.getNome() + " " + d.getCognome()));
+        combo.setPromptText("Seleziona dipendente");
+        return combo;
+    }
+
+    /** Elenco dei gruppi, preceduto da una voce senza codice con il testo indicato. */
+    protected ComboBox<Voce> creaComboGruppi(String testoNessuno) {
+        ComboBox<Voce> combo = creaCombo(onRichiediListaGruppi,
+                g -> new Voce(g.getIdGruppo(), "Gruppo " + g.getIdGruppo() + " (sconto " + g.getScontoGruppo() + "%)"));
+        combo.getItems().add(0, new Voce(null, testoNessuno));
+        return combo;
+    }
+
+    private ComboBox<Voce> creaComboHotel() {
+        ComboBox<Voce> combo = creaCombo(onRichiediListaHotel,
+                h -> new Voce(h.getCodHotel(), h.getNomeHotel() + " (sconto " + h.getScontoHotel() + "%)"));
+        combo.getItems().add(0, new Voce(null, "Nessuno"));
+        return combo;
+    }
+
+    private <T> ComboBox<Voce> creaCombo(Supplier<List<T>> elenco, Function<T, Voce> creaVoce) {
+        ComboBox<Voce> combo = new ComboBox<>();
+        combo.setPrefWidth(220);
+        if (elenco != null) {
+            combo.getItems().addAll(elenco.get().stream().map(creaVoce).toList());
+        }
+        return combo;
     }
 
     protected Button creaPulsanteSezione(String testo, double altezza) {
@@ -112,34 +163,32 @@ public abstract class BaseView {
         grid.setVgap(10); grid.setHgap(10); grid.setPadding(new Insets(20));
 
         TextField txtCf = new TextField(), txtNome = new TextField(), txtCognome = new TextField();
-        TextField txtEmail = new TextField(), txtTelefono = new TextField(), txtCodHotel = new TextField(), txtIdGruppo = new TextField();
+        TextField txtEmail = new TextField(), txtTelefono = new TextField();
+        ComboBox<Voce> cmbHotel = creaComboHotel(), cmbGruppo = creaComboGruppi("Nessuno");
+        cmbHotel.getSelectionModel().selectFirst();
+        cmbGruppo.getSelectionModel().selectFirst();
 
         grid.add(new Label("Codice Fiscale:"), 0, 0); grid.add(txtCf, 1, 0);
         grid.add(new Label("Nome:"), 0, 1); grid.add(txtNome, 1, 1);
         grid.add(new Label("Cognome:"), 0, 2); grid.add(txtCognome, 1, 2);
         grid.add(new Label("Email:"), 0, 3); grid.add(txtEmail, 1, 3);
         grid.add(new Label("Telefono:"), 0, 4); grid.add(txtTelefono, 1, 4);
-        grid.add(new Label("Cod. Hotel (opzionale):"), 0, 5); grid.add(txtCodHotel, 1, 5);
-        grid.add(new Label("ID Gruppo (opzionale):"), 0, 6); grid.add(txtIdGruppo, 1, 6);
+        grid.add(new Label("Hotel (opzionale):"), 0, 5); grid.add(cmbHotel, 1, 5);
+        grid.add(new Label("Gruppo (opzionale):"), 0, 6); grid.add(cmbGruppo, 1, 6);
 
         Button btnSalva = new Button("Salva Cliente");
         btnSalva.setStyle("-fx-background-color: #2ecc71; -fx-text-fill: white; -fx-font-weight: bold;");
         btnSalva.setOnAction(e -> {
-            if (txtCf.getText().trim().isEmpty() || txtNome.getText().trim().isEmpty() || txtCognome.getText().trim().isEmpty()) {
-                mostraMessaggioEsito(false, "", "CF, Nome e Cognome sono obbligatori.");
+            if (txtCf.getText().trim().isEmpty() || txtNome.getText().trim().isEmpty() || txtCognome.getText().trim().isEmpty()
+                    || txtEmail.getText().trim().isEmpty() || txtTelefono.getText().trim().isEmpty()) {
+                mostraMessaggioEsito(false, "", "CF, Nome, Cognome, Email e Telefono sono obbligatori.");
                 return;
             }
-            try {
-                Integer codHotel = txtCodHotel.getText().trim().isEmpty() ? null : Integer.parseInt(txtCodHotel.getText().trim());
-                Integer idGruppo = txtIdGruppo.getText().trim().isEmpty() ? null : Integer.parseInt(txtIdGruppo.getText().trim());
-                if (onSalvaClienteAction != null) {
-                    onSalvaClienteAction.onSalva(txtCf.getText().trim(), txtNome.getText().trim(), txtCognome.getText().trim(),
-                            txtEmail.getText().trim(), txtTelefono.getText().trim(), codHotel, idGruppo);
-                    if (targetField != null) targetField.setText(txtCf.getText().trim());
-                    popup.close();
-                }
-            } catch (NumberFormatException ex) {
-                mostraMessaggioEsito(false, "", "Codice Hotel e ID Gruppo devono essere numeri interi.");
+            if (onSalvaClienteAction != null) {
+                onSalvaClienteAction.onSalva(txtCf.getText().trim(), txtNome.getText().trim(), txtCognome.getText().trim(),
+                        txtEmail.getText().trim(), txtTelefono.getText().trim(), cmbHotel.getValue().codice(), cmbGruppo.getValue().codice());
+                if (targetField != null) targetField.setText(txtCf.getText().trim());
+                popup.close();
             }
         });
 
@@ -151,7 +200,7 @@ public abstract class BaseView {
         boxBottoni.setAlignment(Pos.CENTER_RIGHT);
         VBox layout = new VBox(15, new Label("REGISTRAZIONE NUOVO CLIENTE"), grid, boxBottoni);
         layout.setPadding(new Insets(15));
-        popup.setScene(new Scene(layout, 380, 400));
+        popup.setScene(new Scene(layout, 420, 400));
         popup.showAndWait();
     }
 }

@@ -18,6 +18,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -31,7 +32,6 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
-import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -50,7 +50,7 @@ import view.MainView.OnSalvaClienteListener;
 
 public class OmbrelloniView extends BaseView {
 
-    private Scene scenaMenuOmbrelloni;
+    private Parent schermataMenuOmbrelloni;
     private final Supplier<LocalDate> dataSelezionataSupplier;
 
     private OnSalvaClienteListener onSalvaClienteAction;
@@ -103,17 +103,12 @@ public class OmbrelloniView extends BaseView {
         btnModificaOmb.setOnAction(e -> mostraFormModificaOmbrellone());
         btnStoricoPren.setOnAction(e -> { if (onRichiediStoricoPrenotazioni != null) onRichiediStoricoPrenotazioni.run(); });
         btnPrenGior.setOnAction(e -> {
-            TextInputDialog dialog = new TextInputDialog();
-            dialog.setTitle("Ricerca Prenotazione");
-            dialog.setHeaderText("Visualizza Prenotazioni Giornaliere");
-            dialog.setContentText("Inserisci il codice prenotazione:");
-            dialog.showAndWait().ifPresent(input -> {
-                try {
-                    if (onRichiediPrenotazioniGiornaliere != null) onRichiediPrenotazioniGiornaliere.accept(Integer.parseInt(input.trim()));
-                } catch (NumberFormatException ex) {
-                    mostraMessaggioEsito(false, "", "Inserisci un numero intero valido.");
-                }
-            });
+            TextField txtCodice = new TextField();
+            mostraSelezionatorePrenotazione(txtCodice, onRichiediStoricoPrenotazioniList,
+                    "Fai doppio clic sulla prenotazione da visualizzare:");
+            if (!txtCodice.getText().isEmpty() && onRichiediPrenotazioniGiornaliere != null) {
+                onRichiediPrenotazioniGiornaliere.accept(Integer.parseInt(txtCodice.getText()));
+            }
         });
         btnModificaAllestimentoGiorno.setOnAction(e -> mostraFormModificaAllestimentoGiornaliero());
 
@@ -124,8 +119,8 @@ public class OmbrelloniView extends BaseView {
         ScrollPane scroll = new ScrollPane(contentBox);
         scroll.setFitToWidth(true);
         scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
-        this.scenaMenuOmbrelloni = new Scene(scroll, stage.getScene().getWidth(), stage.getScene().getHeight());
-        stage.setScene(scenaMenuOmbrelloni);
+        this.schermataMenuOmbrelloni = scroll;
+        stage.getScene().setRoot(schermataMenuOmbrelloni);
     }
 
     public void apriFormNuovaPrenotazionePerCella(int numeroCella) {
@@ -152,7 +147,7 @@ public class OmbrelloniView extends BaseView {
         HBox boxCf = new HBox(8, txtCf, btnCercaCf, btnNuovoCliente);
         boxCf.setAlignment(Pos.CENTER_LEFT);
 
-        TextField txtDip = new TextField();
+        ComboBox<Voce> cmbDipendente = creaComboDipendenti();
         TextField txtOmbrelloni = new TextField();
         txtOmbrelloni.setPromptText("Seleziona dalla mappa");
         txtOmbrelloni.setEditable(false);
@@ -165,8 +160,8 @@ public class OmbrelloniView extends BaseView {
         boxOmb.setAlignment(Pos.CENTER_LEFT);
 
         // Se cambiano le date, la disponibilità va riverificata: la scelta precedente non vale più
-        dpInizio.setOnAction(e -> txtOmbrelloni.clear());
-        dpFine.setOnAction(e -> txtOmbrelloni.clear());
+        dpInizio.valueProperty().addListener((obs, oldVal, newVal) -> txtOmbrelloni.clear());
+        dpFine.valueProperty().addListener((obs, oldVal, newVal) -> txtOmbrelloni.clear());
 
         Spinner<Integer> spnLettini = new Spinner<>(0, 10, 0);
         Spinner<Integer> spnSdraio = new Spinner<>(0, 10, 0);
@@ -178,18 +173,22 @@ public class OmbrelloniView extends BaseView {
         grid.add(new Label("Data Inizio:"), 0, 0); grid.add(dpInizio, 1, 0);
         grid.add(new Label("Data Fine:"), 0, 1); grid.add(dpFine, 1, 1);
         grid.add(new Label("CF Cliente:"), 0, 2); grid.add(boxCf, 1, 2);
-        grid.add(new Label("Cod. Dipendente:"), 0, 3); grid.add(txtDip, 1, 3);
+        grid.add(new Label("Dipendente:"), 0, 3); grid.add(cmbDipendente, 1, 3);
         grid.add(new Label("Ombrelloni:"), 0, 4); grid.add(boxOmb, 1, 4);
         grid.add(new Label("Allestimento Extra:"), 0, 5); grid.add(boxAllestimenti, 1, 5);
 
         Button btnSalva = new Button("Salva Prenotazione");
         btnSalva.setStyle("-fx-background-color: #2ecc71; -fx-text-fill: white; -fx-font-weight: bold;");
         btnSalva.setOnAction(e -> {
+            if (cmbDipendente.getValue() == null) {
+                mostraMessaggioEsito(false, "", "Seleziona il dipendente.");
+                return;
+            }
             if (onCreaPrenotazioneAction != null) {
                 try {
                     List<Integer> listaOmbrelloni = Arrays.stream(txtOmbrelloni.getText().split(","))
                             .map(String::trim).filter(s -> !s.isEmpty()).map(Integer::parseInt).collect(Collectors.toList());
-                    onCreaPrenotazioneAction.onCrea(dpInizio.getValue(), dpFine.getValue(), Integer.parseInt(txtDip.getText()),
+                    onCreaPrenotazioneAction.onCrea(dpInizio.getValue(), dpFine.getValue(), cmbDipendente.getValue().codice(),
                             txtCf.getText(), listaOmbrelloni, spnLettini.getValue(), spnSdraio.getValue(), spnSedie.getValue());
                     onTornaAllaMappa.run();
                 } catch (Exception ex) {
@@ -204,7 +203,7 @@ public class OmbrelloniView extends BaseView {
 
         VBox layout = new VBox(25, new Label("INSERISCI NUOVA PRENOTAZIONE"), grid, boxAzioni);
         layout.setAlignment(Pos.CENTER); layout.setPadding(new Insets(30));
-        stage.setScene(new Scene(layout, stage.getScene().getWidth(), stage.getScene().getHeight()));
+        stage.getScene().setRoot(layout);
     }
 
     private void mostraMiniMappaDisponibili(LocalDate dataInizio, LocalDate dataFine, TextField targetField, boolean selezioneMultipla) {
@@ -358,8 +357,8 @@ public class OmbrelloniView extends BaseView {
                 aggiornaOmbrelloniPrenotazione(cmbVecchioOmb, txtCodPren.getText(), dpInizio.getValue(), dpFine.getValue());
 
         txtCodPren.textProperty().addListener((obs, oldVal, newVal) -> aggiornaVecchiOmb.run());
-        dpInizio.setOnAction(e -> { txtNuovoOmb.clear(); aggiornaVecchiOmb.run(); });
-        dpFine.setOnAction(e -> { txtNuovoOmb.clear(); aggiornaVecchiOmb.run(); });
+        dpInizio.valueProperty().addListener((obs, oldVal, newVal) -> { txtNuovoOmb.clear(); aggiornaVecchiOmb.run(); });
+        dpFine.valueProperty().addListener((obs, oldVal, newVal) -> { txtNuovoOmb.clear(); aggiornaVecchiOmb.run(); });
 
         grid.add(new Label("Cod. Prenotazione:"), 0, 0);
         grid.add(boxPren, 1, 0);
@@ -445,18 +444,24 @@ public class OmbrelloniView extends BaseView {
         });
 
         Button btnIndietro = new Button("Annulla");
-        btnIndietro.setOnAction(e -> stage.setScene(scenaMenuOmbrelloni));
+        btnIndietro.setOnAction(e -> stage.getScene().setRoot(schermataMenuOmbrelloni));
 
         HBox boxAzioni = new HBox(10, btnElimina, btnIndietro);
         boxAzioni.setAlignment(Pos.CENTER);
         layout.getChildren().addAll(new Label("Prenotazione da eliminare:"), txtCod, btnCerca, boxAzioni);
-        stage.setScene(new Scene(layout, stage.getScene().getWidth(), stage.getScene().getHeight()));
+        stage.getScene().setRoot(layout);
     }
 
     private void mostraFormModificaAllestimentoGiornaliero() {
         GridPane grid = new GridPane(); grid.setVgap(12); grid.setHgap(15); grid.setAlignment(Pos.CENTER);
-        TextField txtCodPren = new TextField(), txtNumOmb = new TextField();
+        TextField txtCodPren = new TextField();
         DatePicker dpData = new DatePicker(LocalDate.now());
+        ComboBox<Integer> cmbOmbrellone = new ComboBox<>();
+        cmbOmbrellone.setPromptText("Scegli prenotazione e data");
+        Runnable aggiornaOmbrelloni = () ->
+                aggiornaOmbrelloniPrenotazione(cmbOmbrellone, txtCodPren.getText(), dpData.getValue(), dpData.getValue());
+        txtCodPren.textProperty().addListener((obs, oldVal, newVal) -> aggiornaOmbrelloni.run());
+        dpData.valueProperty().addListener((obs, oldVal, newVal) -> aggiornaOmbrelloni.run());
         Button btnCercaPren = new Button("🔍 Cerca");
         btnCercaPren.setOnAction(e -> mostraSelezionatorePrenotazione(txtCodPren));
         HBox boxPren = new HBox(8, txtCodPren, btnCercaPren);
@@ -466,10 +471,14 @@ public class OmbrelloniView extends BaseView {
 
         Button btnCarica = new Button("🔄 Cerca Allestimento Attuale");
         btnCarica.setOnAction(e -> {
+            if (cmbOmbrellone.getValue() == null) {
+                mostraMessaggioEsito(false, "", "Seleziona l'ombrellone (controlla codice prenotazione e data).");
+                return;
+            }
             try {
                 if (onRichiediAllestimentiGiorno != null) {
                     List<Allestimento> lista = onRichiediAllestimentiGiorno.onRichiedi(
-                            Integer.parseInt(txtCodPren.getText().trim()), Integer.parseInt(txtNumOmb.getText().trim()), dpData.getValue());
+                            Integer.parseInt(txtCodPren.getText().trim()), cmbOmbrellone.getValue(), dpData.getValue());
                     int l = 0, s = 0, sd = 0;
                     for (Allestimento a : lista) {
                         if ("LET".equalsIgnoreCase(a.getCodSeduta())) l = a.getQuantita();
@@ -489,18 +498,22 @@ public class OmbrelloniView extends BaseView {
         boxAllestimenti.setAlignment(Pos.CENTER_LEFT);
 
         grid.add(new Label("Cod. Prenotazione:"), 0, 0); grid.add(boxPren, 1, 0);
-        grid.add(new Label("Num. Ombrellone:"), 0, 1); grid.add(txtNumOmb, 1, 1);
-        grid.add(new Label("Data Riferimento:"), 0, 2); grid.add(dpData, 1, 2);
+        grid.add(new Label("Data Riferimento:"), 0, 1); grid.add(dpData, 1, 1);
+        grid.add(new Label("Ombrellone:"), 0, 2); grid.add(cmbOmbrellone, 1, 2);
         grid.add(btnCarica, 1, 3);
         grid.add(new Label("Nuovo Allestimento:"), 0, 4); grid.add(boxAllestimenti, 1, 4);
 
         Button btnSalva = new Button("Salva Modifica Giorno");
         btnSalva.setStyle("-fx-background-color: #2ecc71; -fx-text-fill: white; -fx-font-weight: bold;");
         btnSalva.setOnAction(e -> {
+            if (cmbOmbrellone.getValue() == null) {
+                mostraMessaggioEsito(false, "", "Seleziona l'ombrellone (controlla codice prenotazione e data).");
+                return;
+            }
             try {
                 if (onModificaAllestimentoGiornaliero != null) {
                     onModificaAllestimentoGiornaliero.onModifica(Integer.parseInt(txtCodPren.getText().trim()),
-                            Integer.parseInt(txtNumOmb.getText().trim()), dpData.getValue(), spnLettini.getValue(), spnSdraio.getValue(), spnSedie.getValue());
+                            cmbOmbrellone.getValue(), dpData.getValue(), spnLettini.getValue(), spnSdraio.getValue(), spnSedie.getValue());
                     onTornaAllaMappa.run();
                 }
             } catch (Exception ex) {
@@ -510,14 +523,14 @@ public class OmbrelloniView extends BaseView {
 
         Button btnIndietro = new Button("Indietro");
         btnIndietro.setStyle("-fx-background-color: #e74c3c; -fx-text-fill: white; -fx-font-weight: bold;");
-        btnIndietro.setOnAction(e -> stage.setScene(scenaMenuOmbrelloni));
+        btnIndietro.setOnAction(e -> stage.getScene().setRoot(schermataMenuOmbrelloni));
 
         HBox boxAzioni = new HBox(15, btnSalva, btnIndietro);
         boxAzioni.setAlignment(Pos.CENTER);
 
         VBox layout = new VBox(20, new Label("MODIFICA ALLESTIMENTO SINGOLO GIORNO"), grid, boxAzioni);
         layout.setAlignment(Pos.CENTER); layout.setPadding(new Insets(25));
-        stage.setScene(new Scene(layout, stage.getScene().getWidth(), stage.getScene().getHeight()));
+        stage.getScene().setRoot(layout);
     }
 
     @SuppressWarnings("unchecked")
@@ -544,11 +557,11 @@ public class OmbrelloniView extends BaseView {
         table.setItems(FXCollections.observableArrayList(storico));
 
         Button btnIndietro = new Button("Indietro");
-        btnIndietro.setOnAction(e -> stage.setScene(scenaMenuOmbrelloni));
+        btnIndietro.setOnAction(e -> stage.getScene().setRoot(schermataMenuOmbrelloni));
 
         VBox layout = new VBox(15, new Label("STORICO PRENOTAZIONI SPIAGGIA"), table, btnIndietro);
         layout.setAlignment(Pos.CENTER); layout.setPadding(new Insets(20));
-        stage.setScene(new Scene(layout, stage.getScene().getWidth(), stage.getScene().getHeight()));
+        stage.getScene().setRoot(layout);
     }
 
     @SuppressWarnings("unchecked")
@@ -558,19 +571,19 @@ public class OmbrelloniView extends BaseView {
 
         TableColumn<PrenotazioneGiornaliera, Integer> colCod = new TableColumn<>("Cod Prenotazione");
         colCod.setCellValueFactory(cellData -> new SimpleObjectProperty<>(cellData.getValue().getCodPrenotazione()));
-        TableColumn<PrenotazioneGiornaliera, Integer> colNum = new TableColumn<>("Numero");
+        TableColumn<PrenotazioneGiornaliera, Integer> colNum = new TableColumn<>("Numero ombrellone");
         colNum.setCellValueFactory(cellData -> new SimpleObjectProperty<>(cellData.getValue().getNumero()));
-        TableColumn<PrenotazioneGiornaliera, LocalDate> colInizio = new TableColumn<>("Data Inizio");
-        colInizio.setCellValueFactory(cellData -> new SimpleObjectProperty<>(cellData.getValue().getDataRiferimento()));
+        TableColumn<PrenotazioneGiornaliera, LocalDate> colData = new TableColumn<>("Data riferimento");
+        colData.setCellValueFactory(cellData -> new SimpleObjectProperty<>(cellData.getValue().getDataRiferimento()));
 
-        table.getColumns().addAll(colCod, colNum, colInizio);
+        table.getColumns().addAll(colCod, colNum, colData);
         table.setItems(FXCollections.observableArrayList(storico));
 
         Button btnIndietro = new Button("Indietro");
-        btnIndietro.setOnAction(e -> stage.setScene(scenaMenuOmbrelloni));
+        btnIndietro.setOnAction(e -> stage.getScene().setRoot(schermataMenuOmbrelloni));
 
         VBox layout = new VBox(15, new Label("PRENOTAZIONI GIORNALIERE"), table, btnIndietro);
         layout.setAlignment(Pos.CENTER); layout.setPadding(new Insets(20));
-        stage.setScene(new Scene(layout, stage.getScene().getWidth(), stage.getScene().getHeight()));
+        stage.getScene().setRoot(layout);
     }
 }

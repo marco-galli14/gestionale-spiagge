@@ -14,6 +14,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
@@ -26,7 +27,7 @@ import view.MainView.*;
 
 public class ContabilitaStatisticheView extends BaseView {
 
-    private Scene scenaStatistiche;
+    private Parent schermataStatistiche;
     private final Supplier<LocalDate> dataSelezionataSupplier;
 
     private OnRegistraPagamentoListener onRegistraPagamentoPrenotazione;
@@ -150,6 +151,10 @@ public class ContabilitaStatisticheView extends BaseView {
                 }
                 try {
                     int importoInserito = Integer.parseInt(txtImporto.getText().trim());
+                    if (importoInserito <= 0) {
+                        mostraMessaggioEsito(false, "", "L'importo deve essere maggiore di zero.");
+                        return;
+                    }
                     int residuo = sel.value();
                     if (importoInserito > residuo) {
                         mostraMessaggioEsito(false, "", "L'importo supera il residuo (" + residuo + "€).");
@@ -189,7 +194,7 @@ public class ContabilitaStatisticheView extends BaseView {
         mainLayout.getChildren().addAll(lblTitle, boxReport, boxScelta, containerTabella, gridPagamento, boxAzioni);
         ScrollPane scroll = new ScrollPane(mainLayout);
         scroll.setFitToWidth(true);
-        stage.setScene(new Scene(scroll, stage.getScene().getWidth(), stage.getScene().getHeight()));
+        stage.getScene().setRoot(scroll);
     }
 
     public void mostraMenuStatistiche() {
@@ -212,8 +217,8 @@ public class ContabilitaStatisticheView extends BaseView {
         ScrollPane scroll = new ScrollPane(contentBox);
         scroll.setFitToWidth(true);
         scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
-        this.scenaStatistiche = new Scene(scroll, stage.getScene().getWidth(), stage.getScene().getHeight());
-        stage.setScene(this.scenaStatistiche);
+        this.schermataStatistiche = scroll;
+        stage.getScene().setRoot(schermataStatistiche);
     }
 
     private void mostraFormOccupazioneZone() {

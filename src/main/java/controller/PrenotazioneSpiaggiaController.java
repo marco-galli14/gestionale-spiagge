@@ -83,19 +83,20 @@ public class PrenotazioneSpiaggiaController {
         });
 
         view.setOnModificaAllestimentoGiornaliero((codPren, numOmb, data, lettini, sdraio, sedie) -> {
-            allestimentoDao.deleteAllestimento("LET", codPren, numOmb, data);
-            allestimentoDao.deleteAllestimento("SDR", codPren, numOmb, data);
-            allestimentoDao.deleteAllestimento("SED", codPren, numOmb, data);
+            boolean presente = prenotazioneGiornalieraDao.getPrenotazioniGiornaliere(codPren).stream()
+                    .anyMatch(g -> g.getNumero() == numOmb && g.getDataRiferimento().equals(data));
+            if (!presente) {
+                view.mostraMessaggioEsito(false, "", "La prenotazione " + codPren + " non comprende l'ombrellone "
+                        + numOmb + " nella data scelta.");
+                return;
+            }
 
-            if (lettini > 0) allestimentoDao.addAllestimento("LET", codPren, numOmb, data, lettini);
-            if (sdraio > 0) allestimentoDao.addAllestimento("SDR", codPren, numOmb, data, sdraio);
-            if (sedie > 0) allestimentoDao.addAllestimento("SED", codPren, numOmb, data, sedie);
-
-            prenotazioneDao.updateCostoTotale(codPren);
-            prenotazioneDao.updateStatoPagamento(codPren);
-
-            view.mostraMessaggioEsito(true, "Allestimento aggiornato e prezzo ricalcolato con successo!", "");
-            onAggiornaMappa.run();
+            boolean ok = prenotazioneService.modificaAllestimento(codPren, numOmb, data, lettini, sdraio, sedie);
+            view.mostraMessaggioEsito(ok, "Allestimento aggiornato e prezzo ricalcolato con successo!",
+                    "Modifica non riuscita: l'allestimento precedente non è stato cambiato.");
+            if (ok) {
+                onAggiornaMappa.run();
+            }
         });
 
         view.setOnRichiediAllestimentiGiorno((codPren, numOmb, data) -> allestimentoDao.getAllestimenti(codPren, numOmb, data));

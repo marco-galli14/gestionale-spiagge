@@ -4,6 +4,9 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import dao.ClienteDAO;
+import dao.DipendenteDAO;
+import dao.GruppoDAO;
+import dao.HotelDAO;
 import dao.MappaDAO;
 import dao.NoleggioAttrezzaturaDAO;
 import javafx.stage.Stage;
@@ -60,6 +63,9 @@ public class MainController {
 
         // Gestione condivisa dei clienti (usata da più sotto-viste)
         view.setOnRichiediListaClienti(clienteDao::getTuttiIClienti);
+        view.setOnRichiediListaDipendenti(new DipendenteDAO()::getDipendenti);
+        view.setOnRichiediListaGruppi(new GruppoDAO()::getGruppi);
+        view.setOnRichiediListaHotel(new HotelDAO()::getHotel);
         view.setOnSalvaClienteAction((cf, nome, cognome, email, telefono, codHotel, idGruppo) -> {
             boolean successo = clienteDao.insertCliente(cf, nome, cognome, email, telefono, codHotel, idGruppo);
             view.mostraMessaggioEsito(successo, "Cliente registrato con successo!", "Errore durante il salvataggio del cliente.");

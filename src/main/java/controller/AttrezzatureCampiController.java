@@ -36,6 +36,12 @@ public class AttrezzatureCampiController {
 
     private void inizializzaListener() {
         view.setOnCreaNoleggioAction((data, oraInizio, durata, cf, codDip, codAttrezzatura) -> {
+            if (!noleggioDao.esisteTariffa(codAttrezzatura, data)) {
+                view.mostraMessaggioEsito(false, "", "Nessuna tariffa per " + codAttrezzatura + " in data " + data
+                        + ": noleggio non salvato. Controlla che esista una stagione con le tariffe per quella data.");
+                return;
+            }
+
             int codNol = noleggioDao.inserisciNoleggioAttrezzatura(data, oraInizio, durata, cf, codDip, codAttrezzatura);
             if (codNol != -1) {
                 noleggioDao.aggiornaCostoTotaleNoleggio(codNol);

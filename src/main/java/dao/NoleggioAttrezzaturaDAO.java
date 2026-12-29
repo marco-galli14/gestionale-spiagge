@@ -45,6 +45,28 @@ public class NoleggioAttrezzaturaDAO {
         return -1;
     }
 
+    /** Verifica che l'attrezzatura abbia una tariffa nella stagione che comprende la data indicata. */
+    public boolean esisteTariffa(String codAttrezzatura, LocalDate data) {
+        String query = "SELECT 1 FROM tariffa_noleggio t " +
+                       "JOIN stagione s ON t.CodStagione = s.CodStagione " +
+                       "WHERE t.CodAttrezzatura = ? AND ? BETWEEN s.DataInizio AND s.DataFine LIMIT 1";
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(query)) {
+
+            pstmt.setString(1, codAttrezzatura);
+            pstmt.setDate(2, java.sql.Date.valueOf(data));
+
+            try (ResultSet rs = pstmt.executeQuery()) {
+                return rs.next();
+            }
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
     public boolean aggiornaCostoTotaleNoleggio(int codNoleggio) {
         String query = "UPDATE noleggio_attrezzatura n, attrezzatura a, tariffa_noleggio t, stagione s " +
                        "SET n.CostoTotale = n.DurataOre * t.TariffaOraria " +

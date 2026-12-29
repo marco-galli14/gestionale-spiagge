@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import model.Zona;
+
 public class ZonaDAO {
 
     public static class ZonaOccupazioneInfo {
@@ -24,6 +26,24 @@ public class ZonaDAO {
         public int getOmbrelloniOccupati() { return ombrelloniOccupati; }
         public int getCapienzaMassima() { return capienzaMassima; }
         public double getPercentualeOccupazione() { return percentualeOccupazione; }
+    }
+
+    /** Tutte le zone della spiaggia, in ordine di codice. */
+    public List<Zona> getZone() {
+        List<Zona> zone = new ArrayList<>();
+        String query = "SELECT CodZona, NomeZona, Descrizione FROM zona ORDER BY CodZona";
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(query);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            while (rs.next()) {
+                zone.add(new Zona(rs.getInt("CodZona"), rs.getString("NomeZona"), rs.getString("Descrizione")));
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return zone;
     }
 
     public List<ZonaOccupazioneInfo> getPercentualiOccupazioneZone(LocalDate dataInizio, LocalDate dataFine) {

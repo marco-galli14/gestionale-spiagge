@@ -3,34 +3,57 @@ package dao;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 
 import common.Pair;
 import model.Dipendente;
 
 public class DipendenteDAO {
 
-    public boolean insertDipendente(int codDipendente, String nome, String cognome, String username, String pwd, String ruolo) {
+    /** Inserisce un dipendente e restituisce il codice generato dal database, oppure -1 in caso di errore. */
+    public int insertDipendente(String nome, String cognome, String username, String pwd, String ruolo) {
+        String query = "INSERT INTO dipendente (Nome, Cognome, Username, Pwd, Ruolo) VALUES (?, ?, ?, ?, ?)";
 
-        String query = "INSERT INTO DIPENDENTE (CodDipendente, Nome, Cognome, Username, Pwd, Ruolo) " +
-                        "VALUES (?, ?, ?, ?, ?, ?)";
-        
         try (Connection con = DatabaseConnection.getConnection();
-             PreparedStatement ps = con.prepareStatement(query)) {
+             PreparedStatement ps = con.prepareStatement(query, Statement.RETURN_GENERATED_KEYS)) {
 
-                ps.setInt(1, codDipendente);
-                ps.setString(2, nome);
-                ps.setString(3, cognome);
-                ps.setString(4, username);
-                ps.setString(5, pwd);
-                ps.setString(6, ruolo);
+            ps.setString(1, nome);
+            ps.setString(2, cognome);
+            ps.setString(3, username);
+            ps.setString(4, pwd);
+            ps.setString(5, ruolo);
+            ps.executeUpdate();
+            try (ResultSet rs = ps.getGeneratedKeys()) {
+                return rs.next() ? rs.getInt(1) : -1;
+            }
 
-                int rowsAffected = ps.executeUpdate();
-                return rowsAffected > 0;
-                
-        } catch (Exception e) {
+        } catch (SQLException e) {
             e.printStackTrace();
-            return false;
+            return -1;
         }
+    }
+
+    /** Elenco dei dipendenti per i menu a tendina: username e password non vengono letti. */
+    public List<Dipendente> getDipendenti() {
+        List<Dipendente> dipendenti = new ArrayList<>();
+        String query = "SELECT CodDipendente, Nome, Cognome, Ruolo FROM dipendente ORDER BY Cognome, Nome";
+
+        try (Connection con = DatabaseConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement(query);
+             ResultSet rs = ps.executeQuery()) {
+
+            while (rs.next()) {
+                dipendenti.add(new Dipendente(rs.getInt("CodDipendente"), rs.getString("Nome"),
+                        rs.getString("Cognome"), null, null, rs.getString("Ruolo")));
+            }
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return dipendenti;
     }
 
     public Pair<Dipendente, Integer> getDipendenteWithMostPrenotazioni() {

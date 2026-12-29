@@ -13,17 +13,7 @@ import model.Allestimento;
 
 public class AllestimentoDAO {
 
-    public boolean addAllestimento(String codSeduta, int codPrenotazione, int numero,
-                                    LocalDate dataRiferimento, int quantita) {
-        try (Connection conn = DatabaseConnection.getConnection()) {
-            return addAllestimento(conn, codSeduta, codPrenotazione, numero, dataRiferimento, quantita);
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return false;
-        }
-    }
-
-    /** Come {@link #addAllestimento(String, int, int, LocalDate, int)}, ma usa una connessione esistente. */
+    /** Inserisce un allestimento usando una connessione esistente. */
     public boolean addAllestimento(Connection conn, String codSeduta, int codPrenotazione, int numero,
                                    LocalDate dataRiferimento, int quantita) throws SQLException {
         String sql = "INSERT INTO allestimento (CodSeduta, CodPrenotazione, Numero, DataRiferimento, Quantita) " +
@@ -41,51 +31,23 @@ public class AllestimentoDAO {
         }
     }
 
-    public boolean updateAllestimento(int quantita, String codSeduta, int codPrenotazione, int numero,
-                                    LocalDate dataRiferimento) {
-        String sql = "UPDATE allestimento " +
-                        "SET Quantita = ? " +
+    /** Elimina un allestimento usando una connessione esistente. */
+    public boolean deleteAllestimento(Connection conn, String codSeduta, int codPrenotazione, int numero,
+                                      LocalDate dataRiferimento) throws SQLException {
+        String sql = "DELETE FROM allestimento " +
                         "WHERE CodSeduta = ? " +
                         "AND CodPrenotazione = ? " +
                         "AND Numero = ? " +
                         "AND DataRiferimento = ?;";
 
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
-        try (Connection conn = DatabaseConnection.getConnection();
-            PreparedStatement stmt = conn.prepareStatement(sql)) {
-            
-            stmt.setInt(1, quantita);
-            stmt.setString(2, codSeduta);
-            stmt.setInt(3, codPrenotazione);
-            stmt.setInt(4, numero);
-            stmt.setDate(5, Date.valueOf(dataRiferimento));
-            
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return false;
-        }
-    }
-
-    public boolean deleteAllestimento(String codSeduta, int codPrenotazione, int numero, LocalDate dataRiferimento) {
-        String sql = "DELETE FROM allestimento \n" +
-                        "WHERE CodSeduta = ? \n" +
-                        "AND CodPrenotazione = ? \n" +
-                        "AND Numero = ? \n" +
-                        "AND DataRiferimento = ?;";
-
-        try (Connection conn = DatabaseConnection.getConnection();
-            PreparedStatement stmt = conn.prepareStatement(sql)) {
-            
             stmt.setString(1, codSeduta);
             stmt.setInt(2, codPrenotazione);
             stmt.setInt(3, numero);
             stmt.setDate(4, Date.valueOf(dataRiferimento));
-            
+
             return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return false;
         }
     }
 

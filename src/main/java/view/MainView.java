@@ -14,6 +14,7 @@ import dao.MappaDAO;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -29,6 +30,9 @@ import javafx.scene.text.Font;
 import javafx.stage.Stage;
 import model.Allestimento;
 import model.Cliente;
+import model.Dipendente;
+import model.Gruppo;
+import model.Hotel;
 import model.PrenotazioneCampo;
 
 public class MainView {
@@ -37,7 +41,7 @@ public class MainView {
     private GridPane gridOmbrelloni;
     private DatePicker datePickerPrincipale;
     private TextField txtOraPrincipale;
-    private Scene scenaPrincipale;
+    private Parent schermataPrincipale;
 
     private final Map<String, Button> bottoniCampiMap = new HashMap<>();
 
@@ -61,16 +65,14 @@ public class MainView {
     @FunctionalInterface public interface OnRegistraPagamentoNoleggioListener { void onRegistraNol(int importo, LocalDate data, String metodo, int codNoleggio); }
     @FunctionalInterface public interface OnModificaAllestimentoGiornalieroListener { void onModifica(int codPrenotazione, int numOmbrellone, LocalDate data, int qtaLettini, int qtaSdraio, int qtaSedie); }
     @FunctionalInterface public interface OnRichiediAllestimentiGiornoListener { List<Allestimento> onRichiedi(int codPrenotazione, int numOmbrellone, LocalDate data); }
-    @FunctionalInterface public interface OnSalvaHotelListener { void onSalva(int codHotel, String nomeHotel, int scontoHotel); }
-    @FunctionalInterface public interface OnSalvaDipendenteCompletoListener { void onSalva(int codDip, String nome, String cognome, String user, String pwd, String ruolo); }
-    @FunctionalInterface public interface OnSalvaStagioneListener { void onSalva(String codStagione, LocalDate inizio, LocalDate fine); }
-    @FunctionalInterface public interface OnSalvaTariffaZonaListener { void onSalva(String codStagione, int codZona, int tariffa); }
-    @FunctionalInterface public interface OnSalvaTariffaNoleggioListener { void onSalva(String codStagione, String codAttrezzatura, int tariffaOraria); }
+    @FunctionalInterface public interface OnSalvaHotelListener { void onSalva(String nomeHotel, int scontoHotel); }
+    @FunctionalInterface public interface OnSalvaDipendenteCompletoListener { void onSalva(String nome, String cognome, String user, String pwd, String ruolo); }
+    @FunctionalInterface public interface OnSalvaStagioneListener { boolean onSalva(String codStagione, LocalDate inizio, LocalDate fine, Map<Integer, Integer> tariffePerZona, Map<String, Integer> tariffePerAttrezzatura); }
     @FunctionalInterface public interface OnModificaOmbrelloneListener { void onModifica(int codPren, int vecchioOmb, int nuovoOmb, LocalDate dataInizio, LocalDate dataFine); }
 
     public MainView(Stage stage) {
         this.stage = stage;
-        Runnable tornaAllaMappa = () -> stage.setScene(scenaPrincipale);
+        Runnable tornaAllaMappa = () -> stage.getScene().setRoot(schermataPrincipale);
 
         this.ombrelloniView = new OmbrelloniView(stage, tornaAllaMappa, this::getDataSelezionata);
         this.attrezzatureCampiView = new AttrezzatureCampiView(stage, tornaAllaMappa);
@@ -99,6 +101,24 @@ public class MainView {
         amministrazioneView.setOnRichiediListaClienti(listener);
     }
 
+    // Elenchi per i menu a tendina dei form
+    public void setOnRichiediListaDipendenti(Supplier<List<Dipendente>> listener) {
+        ombrelloniView.setOnRichiediListaDipendenti(listener);
+        attrezzatureCampiView.setOnRichiediListaDipendenti(listener);
+    }
+
+    public void setOnRichiediListaGruppi(Supplier<List<Gruppo>> listener) {
+        ombrelloniView.setOnRichiediListaGruppi(listener);
+        attrezzatureCampiView.setOnRichiediListaGruppi(listener);
+        amministrazioneView.setOnRichiediListaGruppi(listener);
+    }
+
+    public void setOnRichiediListaHotel(Supplier<List<Hotel>> listener) {
+        ombrelloniView.setOnRichiediListaHotel(listener);
+        attrezzatureCampiView.setOnRichiediListaHotel(listener);
+        amministrazioneView.setOnRichiediListaHotel(listener);
+    }
+
     public void setOnSalvaClienteAction(OnSalvaClienteListener listener) {
         ombrelloniView.setOnSalvaClienteAction(listener);
         attrezzatureCampiView.setOnSalvaClienteAction(listener);
@@ -108,7 +128,7 @@ public class MainView {
     public void mostraFinestra() {
         BorderPane root = new BorderPane();
         try {
-            String imageUrl = getClass().getResource("/pictures/spiaggia.jpg").toExternalForm();
+            String imageUrl = getClass().getResource("/pictures/spiaggia4.jpg").toExternalForm();
             root.setStyle("-fx-background-image: url('" + imageUrl + "'); -fx-background-size: cover; -fx-background-position: center center; -fx-background-repeat: no-repeat;");
         } catch (Exception e) {
             root.setStyle("-fx-background-color: #f8f9fa;");
@@ -123,9 +143,9 @@ public class MainView {
         root.setCenter(scrollPane);
         root.setRight(creaPannelloDestro());
 
-        this.scenaPrincipale = new Scene(root, 1000, 650);
+        this.schermataPrincipale = root;
         stage.setTitle("Mappa Stabilimento Balneare - Lido");
-        stage.setScene(scenaPrincipale);
+        stage.setScene(new Scene(root, 1000, 650));
         stage.setMinWidth(900);
         stage.setMinHeight(550);
         stage.show();

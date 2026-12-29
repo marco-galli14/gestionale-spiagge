@@ -113,6 +113,40 @@ public class PrenotazioneService {
         }
     }
 
+    /**
+     * Sostituisce l'allestimento di un ombrellone in un singolo giorno, poi ricalcola prezzo e stato
+     * del pagamento. È un'unica transazione: in caso di errore resta l'allestimento precedente.
+     *
+     * @return true se la modifica è stata salvata, false se non è cambiato nulla per un errore.
+     */
+    public boolean modificaAllestimento(int codPren, int numOmb, LocalDate giorno, int lettini, int sdraio, int sedie) {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                for (String codSeduta : List.of("LET", "SDR", "SED")) {
+                    allestimentoDao.deleteAllestimento(conn, codSeduta, codPren, numOmb, giorno);
+                }
+                boolean ok = aggiungiSeduta(conn, "LET", codPren, numOmb, giorno, lettini)
+                        && aggiungiSeduta(conn, "SDR", codPren, numOmb, giorno, sdraio)
+                        && aggiungiSeduta(conn, "SED", codPren, numOmb, giorno, sedie)
+                        && prenotazioneDao.updateCostoTotale(conn, codPren)
+                        && prenotazioneDao.updateStatoPagamento(conn, codPren);
+                if (!ok) {
+                    conn.rollback();
+                    return false;
+                }
+                conn.commit();
+                return true;
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
     /** Inserisce un allestimento solo se la quantità è positiva; altrimenti non fa nulla. */
     private boolean aggiungiSeduta(Connection conn, String codSeduta, int codPren, int numOmb,
                                    LocalDate giorno, int quantita) throws SQLException {

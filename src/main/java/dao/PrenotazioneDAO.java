@@ -16,19 +16,10 @@ import model.Prenotazione;
 
 public class PrenotazioneDAO {
 
-    public int addPrenotazione(LocalDate dataInizio, LocalDate dataFine,
-                                int codDipendente, String cf) {
-        try (Connection conn = DatabaseConnection.getConnection()) {
-            return addPrenotazione(conn, dataInizio, dataFine, codDipendente, cf);
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return -1;
-        }
-    }
-
     /**
-     * Come {@link #addPrenotazione(LocalDate, LocalDate, int, String)}, ma usa una connessione
-     * esistente (per eseguire l'insert dentro una transazione).
+     * Inserisce la prenotazione usando una connessione esistente (dentro una transazione).
+     *
+     * @return il codice generato, oppure -1 se l'inserimento non è riuscito.
      */
     public int addPrenotazione(Connection conn, LocalDate dataInizio, LocalDate dataFine,
                                int codDipendente, String cf) throws SQLException {
@@ -57,26 +48,19 @@ public class PrenotazioneDAO {
         }
     }
 
-    public boolean updatePacchettoSconto(int codPrenotazione) {
-        try (Connection conn = DatabaseConnection.getConnection()) {
-            return updatePacchettoSconto(conn, codPrenotazione);
-        } catch (SQLException e) {
-            e.printStackTrace();
-            return false;
-        }
-    }
-
-    /** Come {@link #updatePacchettoSconto(int)}, ma usa una connessione esistente. */
+    /**
+     * Assegna alla prenotazione il pacchetto sconto adatto alla sua durata, letto dalla tabella
+     * pacchetto_sconto (NULL se nessuno corrisponde). Se più pacchetti comprendono la stessa durata,
+     * vale quello con lo sconto maggiore.
+     */
     public boolean updatePacchettoSconto(Connection conn, int codPrenotazione) throws SQLException {
         String sql = "UPDATE prenotazione p " +
                      "SET p.CodPacchetto = (" +
-                         "CASE " +
-                             "WHEN (DATEDIFF(p.DataFine, p.DataInizio) + 1) BETWEEN 3 AND 6 THEN 'PACK1' " +
-                             "WHEN (DATEDIFF(p.DataFine, p.DataInizio) + 1) BETWEEN 7 AND 29 THEN 'PACK2' " +
-                             "WHEN (DATEDIFF(p.DataFine, p.DataInizio) + 1) BETWEEN 30 AND 89 THEN 'PACK3' " +
-                             "WHEN (DATEDIFF(p.DataFine, p.DataInizio) + 1) BETWEEN 90 AND 120 THEN 'PACK4' " +
-                             "ELSE NULL " +
-                         "END) " +
+                         "SELECT ps.CodPacchetto " +
+                         "FROM pacchetto_sconto ps " +
+                         "WHERE (DATEDIFF(p.DataFine, p.DataInizio) + 1) BETWEEN ps.GiorniMinimi AND ps.GiorniMassimi " +
+                         "ORDER BY ps.PercentualeSconto DESC " +
+                         "LIMIT 1) " +
                      "WHERE p.CodPrenotazione = ?;";
 
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
